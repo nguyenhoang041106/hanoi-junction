@@ -8,6 +8,7 @@ import { Path } from './path.js';
 
 const OUTWARD = { south: -Math.PI / 2, east: 0, north: Math.PI / 2, west: Math.PI };
 const CLOCKWISE = ['north', 'east', 'south', 'west'];
+const KERB_STRIP = 0.4;        // metres; assumed
 export const TURNS = ['left', 'through', 'right'];
 
 /** The side a driver leaves by after entering from `side` and turning. */
@@ -93,6 +94,8 @@ function buildMovement({ key, arm, target, turn, allowed, laneWidth, approachLen
     stopS, exitS, inLo, inHi, outLo, outHi,
     /** Centre of incoming lane i, counted from the median. */
     laneCentre: (i) => inHi - (i + 0.5) * laneWidth,
+    /** Where a car keeps in lane i: a little to the left in the outer lanes, which leaves riders a strip along the kerb. */
+    carOffset: (i) => inHi - (i + 0.5) * laneWidth + (i ? KERB_STRIP * i / (arm.lanes.length - 1) : 0),
     /** Centre of the outgoing lane nearest to offset d. */
     nearestExitLane(d) {
       const i = Math.round((outHi - d) / laneWidth - 0.5);

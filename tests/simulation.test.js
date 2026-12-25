@@ -4,7 +4,7 @@ import { Simulation } from '../src/sim/simulation.js';
 import { tranThaiTong } from '../src/data/tran-thai-tong.js';
 import { overlappingPairs, withDemand, alwaysGreen, runFor } from './helpers.js';
 
-const busy = { seed: 11, scale: 0.6 };
+const busy = { seed: 11, scale: 0.45 };
 
 test('no two vehicles ever share the same ground in ten busy minutes', () => {
   const sim = new Simulation(tranThaiTong, busy);

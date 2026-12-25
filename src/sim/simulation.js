@@ -11,9 +11,9 @@ import {
   freeAccel, closingPenalty, bendLimit, edgeGap, vehiclesAhead, viewOf, gapTurn, givesWay,
   distanceToMeeting, distanceToWay, waitingPlace, wideTurn,
 } from './driver.js';
+import { chooseOffset } from './filtering.js';
 
 const STOPPED = 0.5;            // m/s; slower than this counts as standing still
-const ENTRY_TRIES = 12;         // vehicles at the edge of the map that may try to enter in a step
 
 export class Simulation {
   constructor(design, { seed = 1, scale = 1, dt = 0.1 } = {}) {
@@ -73,9 +73,13 @@ export class Simulation {
 
   /** Puts arrivals on the road where there is room for them. */
   letIn(queue) {
-    for (let n = 0, tried = 0; n < queue.length && tried < ENTRY_TRIES; tried++) {
-      const v = this.place(queue[n]);
-      if (!v) { n++; continue; }
+    // One that finds no room holds up only those like it: the others sort
+    // themselves into their lanes before they reach the edge of the map.
+    const full = new Set();
+    for (let n = 0; n < queue.length && full.size < 8;) {
+      const kind = `${queue[n].movement} ${queue[n].type}`;
+      const v = full.has(kind) ? null : this.place(queue[n]);
+      if (!v) { full.add(kind); n++; continue; }
       queue.splice(n, 1);
       this.vehicles.push(v);
       this.grid.rebuild(this.vehicles);
@@ -92,7 +96,7 @@ export class Simulation {
         desiredSpeed: a.desiredSpeed, place: a.place, arrival: a.arrival,
         s: p.length / 2, d, v: a.desiredSpeed, a: 0, lateral: 0, lean: 0,
         x: 0, y: 0, heading: 0,
-        light: 'red', enteredAt: Infinity, mayGo: false, crossSlow: 0, claim: Infinity, wentAheadOf: new Set(), stuck: 0, stoppedTime: 0, boldness: 1, targetD: d,
+        light: 'red', enteredAt: Infinity, mayGo: false, crossSlow: 0, claim: Infinity, wentAheadOf: new Set(), stuck: 0, backing: 0, stoppedTime: 0, boldness: 1, targetD: d,
       };
       movement.path.bodyAt(v.s, d, v.length, v);
       const gap = this.roomAhead(v);
@@ -109,10 +113,22 @@ export class Simulation {
   /** Offsets at which a new vehicle may enter, the preferred one first. */
   entryOffsets(a, p, m) {
     if (a.type !== 'motorbike') {
-      const lanes = m.lanes.map(m.laneCentre);
+      const lanes = m.lanes.map(a.type === 'car' ? m.carOffset : m.laneCentre);
       const first = Math.floor(a.place * lanes.length);
       return [...lanes.slice(first), ...lanes.slice(0, first)];
     }
+    const { low, high } = this.riderBand(m);
+    const strips = Math.max(1, Math.floor((high - low) / 1.15));
+    const width = (high - low) / strips;
+    const first = Math.floor(a.place * strips);
+    const out = [];
+    for (let k = 0; k < Math.min(strips, 5); k++) out.push(low + (((first + k * 2) % strips) + 0.5) * width);
+    return out;
+  }
+
+  /** The part of the approach road that riders of a movement use. */
+  riderBand(m) {
+    if (m.band) return m.band;
     let high = m.laneCentre(m.lanes[0]) + this.junction.laneWidth / 2;
     let low = m.laneCentre(m.lanes[m.lanes.length - 1]) - this.junction.laneWidth / 2;
     // Where a lane serves two movements, riders already keep to their own side.
@@ -121,15 +137,11 @@ export class Simulation {
     if (m.turn === 'right' && uses[m.lanes[0]] !== 'right') high -= third;
     if (m.turn === 'left' && uses[m.lanes[m.lanes.length - 1]] !== 'left') low += third;
     if (m.turn === 'through') {
-      if (uses[m.lanes[0]].includes('left')) high -= 2 * third;
-      if (uses[m.lanes[m.lanes.length - 1]].includes('right')) low += 2 * third;
+      if (uses[m.lanes[0]].includes('left')) high -= third;
+      if (uses[m.lanes[m.lanes.length - 1]].includes('right')) low += third;
     }
-    const strips = Math.max(1, Math.floor((high - low) / 1.15));
-    const width = (high - low) / strips;
-    const first = Math.floor(a.place * strips);
-    const out = [];
-    for (let k = 0; k < Math.min(strips, 5); k++) out.push(low + (((first + k * 2) % strips) + 0.5) * width);
-    return out;
+    m.band = { low, high };
+    return m.band;
   }
 
   /** Clear distance in front of a vehicle that is about to enter. */
@@ -164,8 +176,6 @@ export class Simulation {
     const front = v.s + v.length / 2;
     const entered = v.enteredAt < Infinity;
     v.boldness = entered ? Math.max(0, 1 - v.stuck / 8) : 1;
-    v.targetD = this.sideTarget(v);
-
     let accel = freeAccel(p, v.v, Math.min(v.desiredSpeed, bendLimit(v)));
     let slow = 0;
 
@@ -175,12 +185,13 @@ export class Simulation {
       const needed = (v.v * v.v) / (2 * Math.max(gap, 0.01));
       if (v.light === 'red' || needed < 3) slow = Math.max(slow, closingPenalty(p, v.v, gap, 0, 0.3));
     }
+    const look = 8 + v.v * 3;
+    this.grid.near(v.x + Math.cos(v.heading) * look / 2, v.y + Math.sin(v.heading) * look / 2, look / 2 + 5, this.near);
+    v.targetD = this.sideTarget(v);
     // The edge of the road.
     const edge = edgeGap(v, v.d);
     if (edge < 30) slow = Math.max(slow, closingPenalty(p, v.v, Math.max(edge, 0.3), 1, 0.3));
 
-    const look = 8 + v.v * 3;
-    this.grid.near(v.x + Math.cos(v.heading) * look / 2, v.y + Math.sin(v.heading) * look / 2, look / 2 + 5, this.near);
     slow = Math.max(slow, vehiclesAhead(v, v.targetD, this.near));
     // Drivers judge crossing traffic about three times a second, not all at once.
     if (v.s < m.exitS) {
@@ -361,9 +372,19 @@ export class Simulation {
     return place;
   }
 
-  /** The offset the driver steers towards. */
+  /** The offset the driver steers towards. Uses the neighbours found in decide(). */
   sideTarget(v) {
     const m = v.movement;
+    if (v.type === 'motorbike' && (v.s < m.stopS || v.s > m.exitS || m.turn === 'through')) {
+      if ((this.steps + v.id) % 5) return v.targetD;
+      const half = v.width / 2 + 0.15;
+      if (v.s < m.stopS) {
+        const { low, high } = this.riderBand(m);
+        const stopGap = v.light === 'red' ? m.stopS - v.s - v.length / 2 : Infinity;
+        return chooseOffset(v, low + half, high - half, this.near, stopGap);
+      }
+      return chooseOffset(v, Math.max(m.lowAt(v.s), m.outLo) + half, Math.min(m.highAt(v.s), m.outHi) - half, this.near);
+    }
     if (m.turn === 'right' && v.length > 4 && v.s > m.path.arcStart - 25 && v.s < m.path.arcEnd) return Math.max(v.targetD, wideTurn(v));
     if (v.s < m.stopS) return v.targetD;
     if (v.type !== 'motorbike') return m.nearestExitLane(v.targetD);
@@ -376,12 +397,13 @@ export class Simulation {
     const path = v.movement.path;
     const speed = Math.max(0, v.v + v.nextA * dt);
     const ahead = ((v.v + speed) / 2) * dt;
-    const steer = v.type === 'motorbike' ? 0.25 : 0.15;
+    const steer = v.type === 'motorbike' ? (speed < 2 ? 0.5 : 0.25) : 0.15;
     const wish = Math.max(-1, Math.min(1, (v.targetD - v.d) / 1.2));
     const lateral = Math.max(-steer * speed, Math.min(steer * speed, wish));
     v.lateral += Math.max(-2 * dt, Math.min(2 * dt, lateral - v.lateral));
     if (Math.abs(v.lateral) > steer * speed) v.lateral = Math.sign(v.lateral) * steer * speed;
 
+    if (this.stepsBack(v)) return;
     this.moves++;
     const s = v.s + ahead / path.stretch(v.s, v.d);
     const lean = speed > 0.3 ? Math.atan2(v.lateral, Math.max(speed, 1)) : v.lean;
@@ -404,6 +426,41 @@ export class Simulation {
     }
     if (v.claim === Infinity && v.enteredAt < Infinity && v.s + v.length / 2 > this.waitAt(v)) v.claim = this.time;
     if (v.enteredAt === Infinity && v.light === 'red') v.claim = Infinity;
+  }
+
+  /**
+   * A rider who stands nose to nose with someone from another road walks the
+   * motorbike back and to one side: to the right, unless the way past is on the left.
+   */
+  stepsBack(v) {
+    if (v.type !== 'motorbike' || v.enteredAt === Infinity) return false;
+    if (v.backing <= 0) {
+      if (v.backing < 0) v.backing = Math.min(0, v.backing + this.dt);
+      if (v.backing < 0 || v.stuck < 5 || v.v > 0.05 || v.nextA > 0.05 || !this.faced(v)) return false;
+      v.backing = 2.5;
+    }
+    v.backing = Math.max(0, v.backing - this.dt);
+    const m = v.movement, step = 0.35 * this.dt;
+    const half = v.width / 2 + 0.1;
+    const toLeft = v.targetD > v.d + 0.3;
+    const onRoad = toLeft ? v.d + step < m.highAt(v.s) - half : v.d - step > m.lowAt(v.s) + half;
+    const side = onRoad ? v.d + (toLeft ? step : -step) : v.d;
+    if (!this.tryPose(v, v.s - step, side, v.lean) && !this.tryPose(v, v.s - step, v.d, v.lean) && !this.tryPose(v, v.s, side, v.lean)) {
+      v.backing = -2;                 // no room behind either: try again in a while
+    } else if (Math.abs(v.targetD - v.d) < 0.3 || v.movement.turn !== 'through') v.targetD = v.d;
+    v.v = 0; v.a = 0; v.lateral = 0;
+    v.stoppedTime += this.dt;
+    return true;
+  }
+
+  /** True when someone from another road stands right in front. */
+  faced(v) {
+    for (const j of this.grid.near(v.x, v.y, 8, this.near)) {
+      if (j === v || j.movement.from === v.movement.from || j.v > 0.5) continue;
+      const { gap, d, s, halfWidth } = viewOf(v, j, this.view);
+      if (s > v.s && gap < 1.8 && Math.abs(d - v.d) < v.width / 2 + halfWidth + 0.1) return true;
+    }
+    return false;
   }
 
   /** Wedged against a neighbour: creeps forward while steering away from it. */

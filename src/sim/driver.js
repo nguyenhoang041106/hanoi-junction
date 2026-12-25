@@ -81,9 +81,10 @@ const view = {};
 export function vehiclesAhead(i, target, neighbours) {
   const { p } = i;
   const room = sideRoom(p, i.v) * i.boldness;
+  const c = Math.cos(i.heading), n = Math.sin(i.heading);
   let worst = 0;
   for (const j of neighbours) {
-    if (j === i) continue;
+    if (j === i || (j.x - i.x) * c + (j.y - i.y) * n < -1) continue;
     viewOf(i, j, view);
     if (view.s <= i.s) continue;
     const touch = i.width / 2 + view.halfWidth;
@@ -95,7 +96,11 @@ export function vehiclesAhead(i, target, neighbours) {
       const later = view.d + view.across * (view.gap / Math.max(i.v, 2));
       if (Math.abs(later - target) > touch + room) continue;
     }
-    const k = closingPenalty(p, i.v, view.gap, Math.max(view.along, -2));
+    // Beside something slower, keep only as much speed as the room allows.
+    const fits = near ? 0 : (Math.abs(view.d - target) - touch - p.sideGap * i.boldness) / p.sideGapPerSpeed;
+    const k = fits > Math.max(view.along, 0.5)
+      ? Math.max(0, i.v * i.v - fits * fits) / (2 * Math.max(view.gap, 1))
+      : closingPenalty(p, i.v, view.gap, Math.max(view.along, -2));
     if (k > worst) worst = k;
   }
   return worst;
