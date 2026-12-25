@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hanoi junction</title>
+<style>
+/* STYLE */
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="The junction seen from above. Drag to move, scroll to zoom."></canvas>
+
+<aside id="panel">
+  <header>
+    <h1 id="title"></h1>
+    <p id="source"></p>
+  </header>
+
+  <section class="run" aria-label="Running">
+    <output id="clock">0:00</output>
+    <button id="play" type="button">Pause</button>
+    <fieldset class="speeds">
+      <legend>Speed</legend>
+      <input type="radio" name="speed" id="speed-1" value="1" checked><label for="speed-1">1×</label>
+      <input type="radio" name="speed" id="speed-2" value="2"><label for="speed-2">2×</label>
+      <input type="radio" name="speed" id="speed-4" value="4"><label for="speed-4">4×</label>
+      <input type="radio" name="speed" id="speed-8" value="8"><label for="speed-8">8×</label>
+    </fieldset>
+    <p id="slow" hidden>This computer cannot keep up, so the clock runs slower.</p>
+  </section>
+
+  <section aria-label="On the road now">
+    <h2>On the road now</h2>
+    <dl class="counts">
+      <div><dt>Motorbikes</dt><dd id="count-motorbike">0</dd></div>
+      <div><dt>Cars</dt><dd id="count-car">0</dd></div>
+      <div><dt>Buses</dt><dd id="count-bus">0</dd></div>
+      <div><dt>Trucks</dt><dd id="count-truck">0</dd></div>
+    </dl>
+    <p class="note"><span id="through">0</span> have crossed so far. <span id="outside"></span></p>
+  </section>
+
+  <section aria-label="Traffic">
+    <h2>Traffic</h2>
+    <label class="row" for="traffic">Amount <output id="traffic-value"></output></label>
+    <input type="range" id="traffic" min="10" max="100" step="5">
+    <p class="note" id="traffic-note"></p>
+    <label class="row" for="seed">Traffic number
+      <input type="number" id="seed" min="1" max="999999" step="1" value="1"></label>
+    <p class="note">The same number always gives exactly the same traffic.</p>
+    <button id="restart" type="button">Start again</button>
+  </section>
+
+  <footer class="note">Drag to move, scroll to zoom. <button id="home" type="button" class="link">Show the whole junction</button></footer>
+</aside>
+<script>
+/* CODE */
+</script>
+</body>
+</html>

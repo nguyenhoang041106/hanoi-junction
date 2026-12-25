@@ -13,6 +13,7 @@
 
 export const tranThaiTong = {
   name: 'Trần Thái Tông – Duy Tân',
+  about: 'Cầu Giấy, Hanoi. Traffic counts, lanes and green times from a published 2025 study (Nguyen Van Bich and others); the rest is assumed.',
   laneWidth: 3.5,
   curbRadius: 9,
   approachLength: 150,
