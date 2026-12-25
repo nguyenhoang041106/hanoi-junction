@@ -111,8 +111,8 @@ test('the last-resort stop, which prevents an overlap, is rare', () => {
 
 test('nobody gets stuck inside the junction in heavy traffic', () => {
   // Each of these runs once locked up for good.
-  for (const run of [{ seed: 41, scale: 0.45 }, { seed: 5, scale: 0.6 }]) {
-    const sim = runFor(new Simulation(tranThaiTong, run), 430);
+  for (const run of [{ seed: 41, scale: 0.45 }, { seed: 5, scale: 0.6 }, { seed: 11, scale: 0.45, until: 600 }]) {
+    const sim = runFor(new Simulation(tranThaiTong, run), run.until ?? 430);
     const stuck = sim.vehicles.filter((v) => v.enteredAt < Infinity && v.stuck > 90);
     assert.deepEqual(stuck.map((v) => `${v.type} ${v.movement.key}`), [], `seed ${run.seed}`);
   }

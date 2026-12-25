@@ -96,7 +96,7 @@ export class Simulation {
         desiredSpeed: a.desiredSpeed, place: a.place, arrival: a.arrival,
         s: p.length / 2, d, v: a.desiredSpeed, a: 0, lateral: 0, lean: 0,
         x: 0, y: 0, heading: 0,
-        light: 'red', enteredAt: Infinity, mayGo: false, crossSlow: 0, claim: Infinity, wentAheadOf: new Set(), stuck: 0, backing: 0, pinnedBy: null, stoppedTime: 0, boldness: 1, targetD: d,
+        light: 'red', enteredAt: Infinity, mayGo: false, crossSlow: 0, claim: Infinity, wentAheadOf: new Set(), stuck: 0, backing: 0, pinnedBy: null, lettingOut: null, stoppedTime: 0, boldness: 1, targetD: d,
       };
       movement.path.bodyAt(v.s, d, v.length, v);
       if (!this.fits(v)) continue;
@@ -440,17 +440,24 @@ export class Simulation {
     if (v.backing <= 0) {
       if (v.backing < 0) v.backing = Math.min(0, v.backing + this.dt);
       if (v.backing < 0 || v.stuck < 5 || v.v > 0.05) return false;
-      if (!this.isPinned(v) && (v.type !== 'motorbike' || v.nextA > 0.05 || !this.faced(v))) return false;
+      const other = this.isPinned(v) ? v.pinnedBy : this.faces(v);
+      if (!other) return false;
       v.backing = 2.5;
+      v.lettingOut = v.type === 'motorbike' ? null : other;
       v.pinnedBy = null;
     }
     v.backing = Math.max(0, v.backing - this.dt);
+    if (v.backing === 0) {
+      // A car goes on until it is out of the other's way. After that the usual right of way holds again.
+      if (v.lettingOut && this.inTheWay(v.lettingOut, v)) v.backing = this.dt;
+      else v.stuck = 0;
+    }
     const m = v.movement, step = 0.35 * this.dt;
     const half = v.width / 2 + 0.1;
     const toLeft = v.targetD > v.d + 0.3;
     const onRoad = toLeft ? v.d + step < m.highAt(v.s) - half : v.d - step > m.lowAt(v.s) + half;
     const side = onRoad && v.type === 'motorbike' ? v.d + (toLeft ? step : -step) : v.d;
-    if (!this.tryPose(v, v.s - step, side, v.lean) && !this.tryPose(v, v.s - step, v.d, v.lean) && !this.tryPose(v, v.s, side, v.lean)) {
+    if (!this.tryPose(v, v.s - step, side, v.lean) && !this.tryPose(v, v.s - step, v.d, v.lean) && (side === v.d || !this.tryPose(v, v.s, side, v.lean))) {
       v.backing = -2;                 // no room behind either: try again in a while
     } else if (Math.abs(v.targetD - v.d) < 0.3 || v.movement.turn !== 'through') v.targetD = v.d;
     v.v = 0; v.a = 0; v.lateral = 0;
@@ -458,20 +465,25 @@ export class Simulation {
     return true;
   }
 
-  /** True when this vehicle wants to go on but touches one that it should let out. */
+  /**
+   * True when this vehicle wants to go on but touches one that it should let
+   * out: a longer one or, after a while, any that only waits for room itself.
+   */
   isPinned(v) {
     const j = v.pinnedBy;
-    return j && v.nextA > 0 && j.movement.from !== v.movement.from && (v.length - j.length || v.id - j.id) < 0;
+    if (!j || v.nextA <= 0 || (j.movement.from === v.movement.from && v.stuck < 10)) return false;
+    return (v.length - j.length || v.id - j.id) < 0 || (j.nextA < 0 && v.stuck > 10);
   }
 
-  /** True when someone from another road stands right in front. */
-  faced(v) {
+  /** Someone from another road who stands right in front of v, which has to make room; drivers wait longer than riders before they do. */
+  faces(v) {
+    if (v.nextA > 0.05 || (v.type !== 'motorbike' && v.stuck < 20)) return null;
     for (const j of this.grid.near(v.x, v.y, 8, this.near)) {
       if (j === v || j.movement.from === v.movement.from || j.v > 0.5) continue;
       const { gap, d, s, halfWidth } = viewOf(v, j, this.view);
-      if (s > v.s && gap < 1.8 && Math.abs(d - v.d) < v.width / 2 + halfWidth + 0.1) return true;
+      if (s > v.s && gap < 1.8 && Math.abs(d - v.d) < v.width / 2 + halfWidth + 0.1) return j;
     }
-    return false;
+    return null;
   }
 
   /** True when the box, a vehicle or a place for one, touches no other vehicle than `self`. */

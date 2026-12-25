@@ -53,7 +53,7 @@ test('motorbikes turn left through oncoming traffic when a gap comes', () => {
 
 /** Puts vehicles, standing still inside the junction, at the given distance and offset on their way; the first came first. */
 function standing(...places) {
-  const design = withDemand(tranThaiTong, { 'A.right': { motorbike: 0.001 } }, { yellow: 3, allRed: 1, free: ['C.left', 'D.through', 'D.right', 'B.through'], phases: [{ green: 60, movements: ['A.through'] }] });
+  const design = withDemand(tranThaiTong, { 'A.right': { motorbike: 0.001 } }, { yellow: 3, allRed: 1, free: ['C.left', 'D.through', 'D.right', 'B.through', 'A.right'], phases: [{ green: 60, movements: ['A.through'] }] });
   const sim = new Simulation(design, { seed: 1 });
   sim.step();
   for (const [type, movement, s, d] of places) {
@@ -81,6 +81,18 @@ test('two motorbikes nose to nose step back and get past each other', () => {
 
 test('a car whose nose touches a turning bus rolls back to let it out', () => {
   allGetAway(standing(['car', 'D.through', 168.3322, -1.75], ['bus', 'C.left', 172.28265, -1.75]));
+});
+
+test('of two cars nose to nose one rolls back far enough for the other to drive on', () => {
+  allGetAway(standing(['car', 'D.through', 166.432, -5.171], ['car', 'C.left', 169.292, -1.75]));
+});
+
+test('of two cars nose to nose the other rolls back when riders stand close behind the first', () => {
+  allGetAway(standing(['car', 'D.through', 166.432, -5.171], ['car', 'C.left', 169.292, -1.75], ['motorbike', 'C.left', 165.35, -2.3], ['motorbike', 'C.left', 165.35, -1.1]));
+});
+
+test('a motorbike that touches a car turning beside it falls back to let it go first', () => {
+  allGetAway(standing(['car', 'A.right', 150.583, 2.15], ['motorbike', 'A.right', 149.5, 0.68]));
 });
 
 test('a car and a motorbike squeezed side by side where their ways join drive on', () => {
