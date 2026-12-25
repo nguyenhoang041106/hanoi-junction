@@ -5,7 +5,7 @@ import { tranThaiTong } from '../data/tran-thai-tong.js';
 import { waitingTimes } from '../sim/waiting.js';
 import { Painter } from './painter.js';
 
-const START_TRAFFIC = 30;     // per cent of the published count, which this junction can serve
+const START_TRAFFIC = 25;     // per cent of the published count, which this junction can serve
 const WARM_UP = 90;           // seconds run before the first picture, so the roads are not empty
 const OVERLOADED = 20;        // vehicles queueing beyond the map before the page says so
 const FRAME_BUDGET = 40;      // milliseconds of calculation allowed for one picture
