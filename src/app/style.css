@@ -32,7 +32,15 @@ button.link { background: none; color: var(--blue); padding: 0; min-width: 0; te
 .speeds label + input + label { border-left: 1px solid #a9a28e; }
 .speeds input:checked + label { background: var(--ink); color: var(--paper); }
 .speeds input:focus-visible + label { outline: 3px solid #e3a21a; }
-#slow { margin: 10px 0 0; font-size: 13px; color: #9a3b1c; }
+#slow { margin: 10px 0 0; }
+#slow, .warning { font-size: 13px; color: #9a3b1c; }
+#wait-all { display: block; font-size: 32px; font-weight: 600; line-height: 1.1; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+table { width: 100%; border-collapse: collapse; margin: 4px 0 8px; font-size: 13px; }
+th { font-weight: 400; text-align: left; color: var(--soft); vertical-align: bottom; padding: 4px 0; }
+th + th, td { text-align: right; padding-left: 8px; }
+tbody th { color: var(--ink); }
+td { font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tbody tr { border-top: 1px solid var(--rule); }
 .counts { margin: 0 0 8px; }
 .counts div, .row { display: flex; justify-content: space-between; align-items: center; }
 .counts div { padding: 2px 0; }

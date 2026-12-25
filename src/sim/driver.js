@@ -91,6 +91,11 @@ export function vehiclesAhead(i, target, neighbours) {
     const near = Math.abs(view.d - i.d) < touch + 0.03 && view.gap < i.v + 1;
     const wanted = Math.abs(view.d - target) < touch + room;
     if (!near && !wanted) continue;
+    if (view.gap < -0.3) {
+      // Already side by side, though closer than anyone likes: go on at walking pace.
+      worst = Math.max(worst, 2 * (i.v - 1));
+      continue;
+    }
     if (view.gap > 2 && Math.abs(view.across) > 1.5) {
       // Crossing traffic that will be gone by the time this vehicle gets there.
       const later = view.d + view.across * (view.gap / Math.max(i.v, 2));

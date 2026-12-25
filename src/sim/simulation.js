@@ -96,9 +96,10 @@ export class Simulation {
         desiredSpeed: a.desiredSpeed, place: a.place, arrival: a.arrival,
         s: p.length / 2, d, v: a.desiredSpeed, a: 0, lateral: 0, lean: 0,
         x: 0, y: 0, heading: 0,
-        light: 'red', enteredAt: Infinity, mayGo: false, crossSlow: 0, claim: Infinity, wentAheadOf: new Set(), stuck: 0, backing: 0, stoppedTime: 0, boldness: 1, targetD: d,
+        light: 'red', enteredAt: Infinity, mayGo: false, crossSlow: 0, claim: Infinity, wentAheadOf: new Set(), stuck: 0, backing: 0, pinnedBy: null, stoppedTime: 0, boldness: 1, targetD: d,
       };
       movement.path.bodyAt(v.s, d, v.length, v);
+      if (!this.fits(v)) continue;
       const gap = this.roomAhead(v);
       if (gap > bestGap) { bestGap = gap; best = v; }
       if (gap > 40) break;
@@ -137,8 +138,10 @@ export class Simulation {
     if (m.turn === 'right' && uses[m.lanes[0]] !== 'right') high -= third;
     if (m.turn === 'left' && uses[m.lanes[m.lanes.length - 1]] !== 'left') low += third;
     if (m.turn === 'through') {
-      if (uses[m.lanes[0]].includes('left')) high -= third;
-      if (uses[m.lanes[m.lanes.length - 1]].includes('right')) low += third;
+      // With a lane of their own they leave more of a shared lane to those who turn.
+      const leave = m.lanes.some((i) => uses[i] === 'through') ? 2 * third : third;
+      if (uses[m.lanes[0]].includes('left')) high -= leave;
+      if (uses[m.lanes[m.lanes.length - 1]].includes('right')) low += leave;
     }
     m.band = { low, high };
     return m.band;
@@ -242,7 +245,7 @@ export class Simulation {
     for (const j of this.grid.near(v.x, v.y, 45, this.near)) {
       if (j.enteredAt === Infinity || j.s > j.movement.exitS + 3 || j.light === 'free') continue;
       if (j.movement.from === m.from || j.movement.from === this.opposite[m.from]) continue;
-      if (this.crosses(v, j)) return true;
+      if (j.v > 3 ? distanceToMeeting(v, j, 0.3) < Infinity : this.crosses(v, j)) return true;
     }
     return false;
   }
@@ -411,8 +414,7 @@ export class Simulation {
     if (free) {
       v.a = (speed - v.v) / dt;
       v.v = speed;
-    } else if (v.stuck > 2 && v.nextA > 0 && this.squeeze(v)) {
-      v.a = 0;
+      v.pinnedBy = null;
     } else {
       if (ahead > 1e-3) this.blockedMoves++;
       v.a = -v.v / dt;
@@ -429,28 +431,37 @@ export class Simulation {
   }
 
   /**
-   * A rider who stands nose to nose with someone from another road walks the
-   * motorbike back and to one side: to the right, unless the way past is on the left.
+   * Someone who stands nose to nose with a vehicle from another road goes back
+   * a little: riders walk the motorbike back and to one side, to the right
+   * unless the way past is on the left. Of two that touch, the shorter rolls back.
    */
   stepsBack(v) {
-    if (v.type !== 'motorbike' || v.enteredAt === Infinity) return false;
+    if (v.enteredAt === Infinity) return false;
     if (v.backing <= 0) {
       if (v.backing < 0) v.backing = Math.min(0, v.backing + this.dt);
-      if (v.backing < 0 || v.stuck < 5 || v.v > 0.05 || v.nextA > 0.05 || !this.faced(v)) return false;
+      if (v.backing < 0 || v.stuck < 5 || v.v > 0.05) return false;
+      if (!this.isPinned(v) && (v.type !== 'motorbike' || v.nextA > 0.05 || !this.faced(v))) return false;
       v.backing = 2.5;
+      v.pinnedBy = null;
     }
     v.backing = Math.max(0, v.backing - this.dt);
     const m = v.movement, step = 0.35 * this.dt;
     const half = v.width / 2 + 0.1;
     const toLeft = v.targetD > v.d + 0.3;
     const onRoad = toLeft ? v.d + step < m.highAt(v.s) - half : v.d - step > m.lowAt(v.s) + half;
-    const side = onRoad ? v.d + (toLeft ? step : -step) : v.d;
+    const side = onRoad && v.type === 'motorbike' ? v.d + (toLeft ? step : -step) : v.d;
     if (!this.tryPose(v, v.s - step, side, v.lean) && !this.tryPose(v, v.s - step, v.d, v.lean) && !this.tryPose(v, v.s, side, v.lean)) {
       v.backing = -2;                 // no room behind either: try again in a while
     } else if (Math.abs(v.targetD - v.d) < 0.3 || v.movement.turn !== 'through') v.targetD = v.d;
     v.v = 0; v.a = 0; v.lateral = 0;
     v.stoppedTime += this.dt;
     return true;
+  }
+
+  /** True when this vehicle wants to go on but touches one that it should let out. */
+  isPinned(v) {
+    const j = v.pinnedBy;
+    return j && v.nextA > 0 && j.movement.from !== v.movement.from && (v.length - j.length || v.id - j.id) < 0;
   }
 
   /** True when someone from another road stands right in front. */
@@ -463,13 +474,12 @@ export class Simulation {
     return false;
   }
 
-  /** Wedged against a neighbour: creeps forward while steering away from it. */
-  squeeze(v) {
-    const creep = 0.3 * this.dt;
-    for (const side of [1, -1]) {
-      if (this.tryPose(v, v.s + creep, v.d + side * 0.3 * creep, v.lean)) { v.v = 0.3; v.lateral = 0; return true; }
+  /** True when the box, a vehicle or a place for one, touches no other vehicle than `self`. */
+  fits(box, self = box) {
+    for (const j of this.grid.near(box.x, box.y, box.length / 2 + 7, this.near)) {
+      if (j !== self && boxesOverlap(box, j)) { self.pinnedBy = j; return false; }
     }
-    return false;
+    return true;
   }
 
   /** Moves the vehicle there, unless it would then overlap another one. */
@@ -477,9 +487,7 @@ export class Simulation {
     const box = v.movement.path.bodyAt(s, d, v.length, this.trial);
     box.heading += lean;
     box.length = v.length; box.width = v.width;
-    for (const j of this.grid.near(box.x, box.y, v.length / 2 + 7, this.near)) {
-      if (j !== v && boxesOverlap(box, j)) return false;
-    }
+    if (!this.fits(box, v)) return false;
     v.s = s; v.d = d; v.lean = lean;
     v.x = box.x; v.y = box.y; v.heading = box.heading;
     return true;

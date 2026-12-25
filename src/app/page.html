@@ -30,6 +30,17 @@
     <p id="slow" hidden>This computer cannot keep up, so the clock runs slower.</p>
   </section>
 
+  <section aria-label="Average wait">
+    <h2>Average wait</h2>
+    <output id="wait-all">–</output>
+    <p class="note">Extra time compared with an empty road and green lights, for the <span id="counted">0</span> vehicles that arrived after <span id="since"></span> and have left again.</p>
+    <table id="waits">
+      <thead><tr><th scope="col">Coming from</th><th scope="col">Motor&shy;bikes</th><th scope="col">Cars</th><th scope="col">Queue now</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p id="overloaded" class="warning" hidden>More traffic arrives than the junction lets through, so the waits keep growing.</p>
+  </section>
+
   <section aria-label="On the road now">
     <h2>On the road now</h2>
     <dl class="counts">

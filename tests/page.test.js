@@ -105,3 +105,55 @@ test('more traffic brings more vehicles', async () => {
   };
   assert.ok(total('60') > 1.3 * total('20'));
 });
+
+test('the page shows the average wait of each road, and it matches the simulation', async () => {
+  const { Simulation } = await import('../src/sim/simulation.js');
+  const { tranThaiTong } = await import('../src/data/tran-thai-tong.js');
+  const { waitingTimes } = await import('../src/sim/waiting.js');
+  const page = await openPage();
+  assert.equal(page.$('wait-all').textContent, '–');           // nobody counted yet
+  page.$('speed-8').checked = true;
+  page.$('speed-8').dispatchEvent(new page.window.Event('change', { bubbles: true }));
+  page.run(20);
+  click(page, 'play');
+  const sim = new Simulation(tranThaiTong, { seed: 1, scale: Number(page.$('traffic').value) / 100 });
+  while (sim.time < 90 - 1e-6) sim.step();
+  let match = false;
+  for (let i = 0; i < 1700 && !match; i++) {
+    sim.step();
+    const w = waitingTimes(sim, 90);
+    const text = (mean) => (mean === null ? '–' : `${Math.round(mean)} s`);
+    match = page.$('wait-all').textContent === text(w.all.mean) && page.$('counted').textContent === String(w.all.count) &&
+      ['A', 'B', 'C', 'D'].every((arm) => page.$(`wait-${arm}-motorbike`).textContent === text(w.roads[arm].types.motorbike.mean) &&
+        page.$(`wait-${arm}-car`).textContent === text(w.roads[arm].types.car.mean) &&
+        page.$(`queue-${arm}`).textContent === String(w.roads[arm].queue));
+  }
+  assert.ok(match, 'no moment of the same run gives the numbers on the page');
+  assert.match(page.$('wait-all').textContent, /^\d+ s$/);
+  assert.match(page.$('waits').textContent, /Duy Tân/);
+});
+
+test('changing the amount of traffic starts the averages afresh', async () => {
+  const page = await openPage();
+  page.$('speed-8').checked = true;
+  page.$('speed-8').dispatchEvent(new page.window.Event('change', { bubbles: true }));
+  page.run(12);
+  assert.ok(Number(page.$('counted').textContent) > 0);
+  page.$('traffic').value = 20;
+  page.$('traffic').dispatchEvent(new page.window.Event('input', { bubbles: true }));
+  assert.equal(page.$('counted').textContent, '0');
+  assert.equal(page.$('wait-all').textContent, '–');
+});
+
+test('the page says when more traffic arrives than the junction can serve', async () => {
+  const page = await openPage();
+  assert.equal(page.$('overloaded').hidden, true);
+  page.$('traffic').value = 100;
+  page.$('traffic').dispatchEvent(new page.window.Event('input', { bubbles: true }));
+  click(page, 'restart');
+  page.run(1);
+  page.$('speed-8').checked = true;
+  page.$('speed-8').dispatchEvent(new page.window.Event('change', { bubbles: true }));
+  page.run(15);
+  assert.equal(page.$('overloaded').hidden, false);
+});

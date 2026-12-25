@@ -5,13 +5,27 @@ import { tranThaiTong } from '../src/data/tran-thai-tong.js';
 import { overlappingPairs, withDemand, alwaysGreen, runFor } from './helpers.js';
 
 const busy = { seed: 11, scale: 0.45 };
+const jammed = { seed: 5, scale: 0.6 };
 
-test('no two vehicles ever share the same ground in ten busy minutes', () => {
-  const sim = new Simulation(tranThaiTong, busy);
-  runFor(sim, 600, (s, i) => {
+test('no two vehicles ever share the same ground in six jammed minutes', () => {
+  const sim = new Simulation(tranThaiTong, jammed);
+  runFor(sim, 360, (s, i) => {
     if (i % 5 === 0) assert.deepEqual(overlappingPairs(s.vehicles), [], `at ${s.time.toFixed(1)} s`);
   });
   assert.ok(sim.vehicles.length > 100);
+});
+
+test('nobody is let onto the road where a leaning motorbike already is', () => {
+  const sim = new Simulation(withDemand(tranThaiTong, { 'B.through': { car: 0.001 } }), { seed: 1 });
+  sim.step();
+  const arrive = (id, type) => ({ id, movement: 'B.through', type, arrival: 0, desiredSpeed: 8, place: 0 });
+  const rider = sim.place(arrive(1, 'motorbike'));
+  sim.vehicles.push(rider);
+  sim.grid.rebuild(sim.vehicles);
+  assert.ok(sim.tryPose(rider, 4.43, -6.56, -0.46));
+  sim.grid.rebuild(sim.vehicles);
+  const car = sim.place(arrive(2, 'car'));
+  assert.ok(!car || overlappingPairs([rider, car]).length === 0);
 });
 
 test('every vehicle that arrives is on the road, waiting to enter, or finished', () => {
@@ -93,4 +107,13 @@ test('the last-resort stop, which prevents an overlap, is rare', () => {
   const sim = runFor(new Simulation(tranThaiTong, busy), 600);
   const share = sim.blockedMoves / sim.moves;
   assert.ok(share < 0.002, `${(share * 100).toFixed(2)}% of moves were stopped at the last moment`);
+});
+
+test('nobody gets stuck inside the junction in heavy traffic', () => {
+  // Each of these runs once locked up for good.
+  for (const run of [{ seed: 41, scale: 0.45 }, { seed: 5, scale: 0.6 }]) {
+    const sim = runFor(new Simulation(tranThaiTong, run), 430);
+    const stuck = sim.vehicles.filter((v) => v.enteredAt < Infinity && v.stuck > 90);
+    assert.deepEqual(stuck.map((v) => `${v.type} ${v.movement.key}`), [], `seed ${run.seed}`);
+  }
 });

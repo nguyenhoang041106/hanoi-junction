@@ -51,20 +51,38 @@ test('motorbikes turn left through oncoming traffic when a gap comes', () => {
   assert.ok(sim.finished.filter((f) => f.movement === 'C.left').length > 80);
 });
 
-test('two motorbikes nose to nose step back and get past each other', () => {
-  const design = withDemand(tranThaiTong, { 'A.right': { motorbike: 0.001 } }, { yellow: 3, allRed: 1, free: ['C.left', 'D.through'], phases: [{ green: 60, movements: ['A.through'] }] });
+/** Puts vehicles, standing still inside the junction, at the given distance and offset on their way; the first came first. */
+function standing(...places) {
+  const design = withDemand(tranThaiTong, { 'A.right': { motorbike: 0.001 } }, { yellow: 3, allRed: 1, free: ['C.left', 'D.through', 'D.right', 'B.through'], phases: [{ green: 60, movements: ['A.through'] }] });
   const sim = new Simulation(design, { seed: 1 });
   sim.step();
-  // A pair that once stood like this for good: a left turn from the east meets someone going east.
-  const put = (movement, x, y) => {
-    const v = sim.place({ id: sim.vehicles.length + 1, movement, type: 'motorbike', arrival: 0, desiredSpeed: 8, place: 0.5 });
-    const { s, d } = v.movement.path.project(x, y, {});
+  for (const [type, movement, s, d] of places) {
+    const v = sim.place({ id: sim.vehicles.length + 1, movement, type, arrival: 0, desiredSpeed: 8, place: 0.5 });
     Object.assign(v, { s, d, v: 0, enteredAt: 0, claim: sim.vehicles.length, targetD: d });
     v.movement.path.bodyAt(s, d, v.length, v);
     sim.vehicles.push(v);
-  };
-  put('C.left', 1.3, -3.2);
-  put('D.through', -0.7, -4.3);
+  }
+  assert.deepEqual(overlappingPairs(sim.vehicles), []);
+  return sim;
+}
+
+/** All get away within a minute, without touching. */
+function allGetAway(sim) {
+  const all = sim.vehicles.length;
   runFor(sim, 60, (s) => assert.deepEqual(overlappingPairs(s.vehicles), []));
-  assert.equal(sim.finished.length, 2);
+  assert.equal(sim.finished.length, all);
+}
+
+// Each of these once stood like this for good.
+
+test('two motorbikes nose to nose step back and get past each other', () => {
+  allGetAway(standing(['motorbike', 'C.left', 168.68, -1.8], ['motorbike', 'D.through', 169.3, -4.1]));
+});
+
+test('a car whose nose touches a turning bus rolls back to let it out', () => {
+  allGetAway(standing(['car', 'D.through', 168.3322, -1.75], ['bus', 'C.left', 172.28265, -1.75]));
+});
+
+test('a car and a motorbike squeezed side by side where their ways join drive on', () => {
+  allGetAway(standing(['car', 'B.through', 178.67, -8.744], ['motorbike', 'D.right', 161.557, 0.583]));
 });

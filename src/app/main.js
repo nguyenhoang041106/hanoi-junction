@@ -2,10 +2,12 @@
 
 import { Simulation } from '../sim/simulation.js';
 import { tranThaiTong } from '../data/tran-thai-tong.js';
+import { waitingTimes } from '../sim/waiting.js';
 import { Painter } from './painter.js';
 
-const START_TRAFFIC = 45;     // per cent of the published count
+const START_TRAFFIC = 30;     // per cent of the published count, which this junction can serve
 const WARM_UP = 90;           // seconds run before the first picture, so the roads are not empty
+const OVERLOADED = 20;        // vehicles queueing beyond the map before the page says so
 const FRAME_BUDGET = 40;      // milliseconds of calculation allowed for one picture
 
 const $ = (id) => document.getElementById(id);
@@ -14,7 +16,7 @@ const ctx = canvas.getContext('2d');
 const makeCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height });
 
 const design = tranThaiTong;
-let sim, painter, playing = true, speed = 1, owed = 0, last = performance.now(), panelAt = -1, late = 0;
+let sim, painter, playing = true, speed = 1, owed = 0, last = performance.now(), panelAt = -1, late = 0, countFrom = 0;
 
 function restart() {
   const seed = Math.max(1, Math.round(Number($('seed').value)) || 1);
@@ -23,7 +25,7 @@ function restart() {
   while (sim.time < WARM_UP - 1e-6) sim.step();
   if (!painter) { painter = new Painter(sim.junction, makeCanvas); home(); }
   owed = 0;
-  panelAt = -1;
+  countFrom = sim.time;                      // vehicles of the warm-up met emptier roads
   showPanel();
 }
 
@@ -82,6 +84,36 @@ function showPanel() {
   $('through').textContent = sim.finished.length;
   const outside = sim.waitingToEnter();
   $('outside').textContent = outside ? `${outside} more are queueing beyond the edge of the map.` : '';
+  showWaits(outside);
+}
+
+const waitText = (mean) => (mean === null ? '–' : `${Math.round(mean)} s`);
+
+function showWaits(outside) {
+  const { all, roads } = waitingTimes(sim, countFrom);
+  $('wait-all').textContent = waitText(all.mean);
+  $('counted').textContent = all.count;
+  $('since').textContent = clockText(countFrom);
+  for (const [arm, road] of Object.entries(roads)) {
+    $(`wait-${arm}-motorbike`).textContent = waitText(road.types.motorbike.mean);
+    $(`wait-${arm}-car`).textContent = waitText(road.types.car.mean);
+    $(`queue-${arm}`).textContent = road.queue;
+  }
+  $('overloaded').hidden = outside < OVERLOADED;
+}
+
+/** One line of the waiting table for each road. */
+function buildWaits() {
+  const body = $('waits').querySelector('tbody');
+  for (const [arm, { street }] of Object.entries(design.arms)) {
+    const row = document.createElement('tr');
+    const name = document.createElement('th');
+    name.scope = 'row';
+    name.textContent = street;
+    row.append(name);
+    for (const id of [`wait-${arm}-motorbike`, `wait-${arm}-car`, `queue-${arm}`]) row.append(Object.assign(document.createElement('td'), { id }));
+    body.append(row);
+  }
 }
 
 function showTraffic() {
@@ -109,6 +141,7 @@ function connect() {
   $('source').textContent = design.about;
   $('traffic').value = START_TRAFFIC;
   showTraffic();
+  buildWaits();
 
   $('play').addEventListener('click', () => {
     playing = !playing;
@@ -117,7 +150,12 @@ function connect() {
   for (const input of document.querySelectorAll('input[name=speed]')) {
     input.addEventListener('change', () => { if (input.checked) speed = Number(input.value); });
   }
-  $('traffic').addEventListener('input', () => { showTraffic(); sim.demand.setScale(Number($('traffic').value) / 100, sim.time); });
+  $('traffic').addEventListener('input', () => {
+    showTraffic();
+    sim.demand.setScale(Number($('traffic').value) / 100, sim.time);
+    countFrom = sim.time;
+    showPanel();
+  });
   $('restart').addEventListener('click', restart);
   $('home').addEventListener('click', home);
 
