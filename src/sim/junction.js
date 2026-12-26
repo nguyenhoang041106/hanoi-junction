@@ -42,17 +42,42 @@ export function buildJunction(design) {
     arm.stopDistance = arm.kerbLine + curbRadius;
   }
 
-  const movements = {};
+  const movements = {}, banned = {};
   for (const arm of Object.values(arms)) {
     for (const turn of TURNS) {
       const target = bySide[exitSide(arm.side, turn)];
       const allowed = arm.lanes.map((use, i) => (use.split('+').includes(turn) ? i : -1)).filter((i) => i >= 0);
-      if (!target || allowed.length === 0) continue;
+      if (!target) continue;
       const key = `${arm.id}.${turn}`;
-      movements[key] = buildMovement({ key, arm, target, turn, allowed, laneWidth, approachLength, exitLength });
+      const build = (lanes) => buildMovement({ key, arm, target, turn, allowed: lanes, laneWidth, approachLength, exitLength });
+      // A turn that no lane serves is still measured, to know how long the direct way would take.
+      if (allowed.length) movements[key] = build(allowed);
+      else banned[key] = build([turn === 'right' ? arm.lanes.length - 1 : 0]);
     }
   }
-  return { design, arms, movements, laneWidth, curbRadius, approachLength, exitLength };
+  return { design, arms, movements, banned, laneWidth, curbRadius, approachLength, exitLength };
+}
+
+const WAYS_ROUND = {
+  left: [['through', 'right'], ['right', 'through']],
+  right: [['through', 'left'], ['left', 'through']],
+  through: [['right', 'right'], ['left', 'left']],
+};
+
+/**
+ * How a driver whose turn is banned still gets there: a first movement, a turn
+ * back further along that road, and a second movement. Null when no way exists.
+ */
+export function wayRound(junction, key) {
+  const [from, turn] = key.split('.');
+  const wanted = junction.banned[key];
+  if (!wanted) return null;
+  for (const [first, second] of WAYS_ROUND[turn]) {
+    const a = junction.movements[`${from}.${first}`];
+    const b = a && junction.movements[`${a.to}.${second}`];
+    if (b && b.to === wanted.to) return [a, b];
+  }
+  return null;
 }
 
 function buildMovement({ key, arm, target, turn, allowed, laneWidth, approachLength, exitLength }) {

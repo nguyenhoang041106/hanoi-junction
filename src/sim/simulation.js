@@ -1,7 +1,7 @@
 // The simulation itself: moves every vehicle forward in steps of a tenth of a
 // second. It knows nothing about the screen, so it also runs without one.
 
-import { buildJunction } from './junction.js';
+import { buildJunction, wayRound } from './junction.js';
 import { SignalProgram } from './signal.js';
 import { Demand } from './demand.js';
 import { VEHICLE_TYPES } from './vehicles.js';
@@ -14,6 +14,10 @@ import {
 import { chooseOffset } from './filtering.js';
 
 const STOPPED = 0.5;            // m/s; slower than this counts as standing still
+
+// Drivers whose turn is banned drive on, turn back `distance` metres past the
+// stop line and come in again. `time` is what turning back itself costs. Assumed.
+export const TURN_BACK = { distance: 250, time: 10 };
 
 export class Simulation {
   constructor(design, { seed = 1, scale = 1, dt = 0.1 } = {}) {
@@ -30,13 +34,17 @@ export class Simulation {
     this.moves = 0;
     this.blockedMoves = 0;
     this.entry = {};
+    this.returning = [];
+    this.waysRound = {};
     this.opposite = {};
     let reach = 0;
     for (const arm of Object.values(this.junction.arms)) {
       this.entry[arm.id] = [];
       reach = Math.max(reach, arm.stopDistance + this.junction.approachLength, arm.stopDistance + this.junction.exitLength);
     }
-    for (const m of Object.values(this.junction.movements)) if (m.turn === 'through') this.opposite[m.from] = m.to;
+    const { movements, banned } = this.junction;
+    for (const m of [...Object.values(movements), ...Object.values(banned)]) if (m.turn === 'through') this.opposite[m.from] = m.to;
+    for (const key of Object.keys(banned)) this.waysRound[key] = wayRound(this.junction, key);
     this.grid = new Grid(reach + 10);
     this.waitingPlaces = new Map();
     this.near = [];
@@ -50,13 +58,24 @@ export class Simulation {
     return n;
   }
 
+  /** Vehicles beyond the map, on their way back to the junction. */
+  goingRound() {
+    return this.returning.length;
+  }
+
   step() {
     const now = this.time;
     for (const a of this.demand.upTo(now)) {
+      const way = this.waysRound[a.movement];
+      if (way) Object.assign(a, { wanted: a.movement, movement: way[0].key, next: way[1].key });
       const movement = this.junction.movements[a.movement];
-      if (!movement) continue;
+      if (!movement) continue;                                   // no way to get there at all
       this.arrived++;
       this.entry[movement.from].push(a);
+    }
+    if (this.returning.some((a) => a.back <= now)) {
+      for (const a of this.returning) if (a.back <= now) this.entry[this.junction.movements[a.movement].from].push(a);
+      this.returning = this.returning.filter((a) => a.back > now);
     }
     this.grid.rebuild(this.vehicles);
     for (const id of Object.keys(this.entry)) this.letIn(this.entry[id]);
@@ -94,9 +113,10 @@ export class Simulation {
       const v = {
         id: a.id, type: a.type, p, movement, length: p.length, width: p.width,
         desiredSpeed: a.desiredSpeed, place: a.place, arrival: a.arrival,
+        wanted: a.wanted ?? a.movement, next: a.next ?? null, stoppedTime: a.stoppedTime ?? 0,
         s: p.length / 2, d, v: a.desiredSpeed, a: 0, lateral: 0, lean: 0,
         x: 0, y: 0, heading: 0,
-        light: 'red', enteredAt: Infinity, mayGo: false, crossSlow: 0, claim: Infinity, wentAheadOf: new Set(), stuck: 0, backing: 0, pinnedBy: null, lettingOut: null, stoppedTime: 0, boldness: 1, targetD: d,
+        light: 'red', enteredAt: Infinity, mayGo: false, crossSlow: 0, claim: Infinity, wentAheadOf: new Set(), stuck: 0, backing: 0, pinnedBy: null, lettingOut: null, boldness: 1, targetD: d,
       };
       movement.path.bodyAt(v.s, d, v.length, v);
       if (!this.fits(v)) continue;
@@ -107,7 +127,8 @@ export class Simulation {
     if (!best || bestGap < best.p.standGap + 0.3) return null;
     // Arrive no faster than allows a normal stop behind whatever is ahead.
     best.v = Math.min(best.desiredSpeed, Math.sqrt(2 * p.brake * 0.6 * Math.max(0, bestGap - p.standGap)));
-    best.freeTime = this.freeTime(best);
+    const direct = this.junction.banned[best.wanted];
+    best.freeTime = a.freeTime ?? this.freeTime(direct ? { ...best, movement: direct } : best);
     return best;
   }
 
@@ -507,9 +528,17 @@ export class Simulation {
 
   leaves(v) {
     if (v.s < v.movement.path.length) return false;
+    if (v.next) {
+      const outside = 2 * TURN_BACK.distance - this.junction.exitLength - this.junction.approachLength;
+      this.returning.push({
+        id: v.id, type: v.type, desiredSpeed: v.desiredSpeed, place: v.place, arrival: v.arrival, freeTime: v.freeTime,
+        stoppedTime: v.stoppedTime, wanted: v.wanted, movement: v.next, back: this.time + outside / v.desiredSpeed + TURN_BACK.time,
+      });
+      return true;
+    }
     this.finished.push({
-      id: v.id, type: v.type, movement: v.movement.key, arrival: v.arrival, left: this.time,
-      freeTime: v.freeTime, stopped: v.stoppedTime,
+      id: v.id, type: v.type, movement: v.wanted, arrival: v.arrival, left: this.time,
+      desiredSpeed: v.desiredSpeed, freeTime: v.freeTime, stopped: v.stoppedTime,
       delay: this.time - v.arrival - v.freeTime,
     });
     return true;
