@@ -14,6 +14,14 @@
     <h2>Change the junction</h2>
     <button id="close-editor" type="button" class="link">Close</button>
   </header>
+  <div id="which" hidden>
+    <fieldset class="speeds">
+      <legend>Design to change</legend>
+      <input type="radio" name="edit" id="edit-a" value="a"><label for="edit-a">Design A</label>
+      <input type="radio" name="edit" id="edit-b" value="b" checked><label for="edit-b">Design B</label>
+    </fieldset>
+    <button id="copy-other" type="button" class="link">Copy A to here</button>
+  </div>
 
   <section aria-label="Lights">
     <h3>Lights</h3>
@@ -35,7 +43,16 @@
     <button id="real-design" type="button" class="quiet">Back to the real junction</button>
   </div>
 </aside>
-<canvas id="view" tabindex="0" aria-label="The junction seen from above. Drag to move, scroll to zoom."></canvas>
+<main id="views">
+  <figure id="side-a" hidden>
+    <canvas id="view-a" tabindex="0" aria-label="Design A seen from above. Drag to move, scroll to zoom."></canvas>
+    <figcaption id="caption-a"></figcaption>
+  </figure>
+  <figure id="side-b">
+    <canvas id="view" tabindex="0" aria-label="The junction seen from above. Drag to move, scroll to zoom."></canvas>
+    <figcaption id="caption-b" hidden></figcaption>
+  </figure>
+</main>
 
 <aside id="panel">
   <header>
@@ -43,6 +60,7 @@
     <p id="source"></p>
     <div id="running"></div>
     <button id="change" type="button" aria-expanded="false" aria-controls="editor">Change the junction</button>
+    <button id="compare" type="button" class="quiet" aria-pressed="false">Compare two designs</button>
   </header>
 
   <section class="run" aria-label="Running">
@@ -58,7 +76,43 @@
     <p id="slow" hidden>This computer cannot keep up, so the clock runs slower.</p>
   </section>
 
-  <section aria-label="Average wait">
+  <section id="compare-live" aria-label="Average wait in both designs" hidden>
+    <h2>Average wait so far</h2>
+    <div class="pair"><div>A <output id="all-a">–</output></div><div>B <output id="all-b">–</output></div></div>
+    <table id="waits-two">
+      <thead><tr><th scope="col">Coming from</th><th scope="col">Wait A</th><th scope="col">Wait B</th><th scope="col">Queue A</th><th scope="col">Queue B</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p id="overloaded-two" class="warning" hidden></p>
+    <p class="note">Both sides get the same vehicles at the same moments. This is a single run, and vehicles still waiting are not in the averages yet. For a fair answer, measure.</p>
+  </section>
+
+  <section id="measure-box" aria-label="Measure both designs" hidden>
+    <h2>Measure both designs</h2>
+    <div id="ready">
+      <label class="row" for="effort">Effort
+        <select id="effort">
+          <option value="short" selected>Short, 5 pairs of runs</option>
+          <option value="thorough">Thorough, 10 longer pairs</option>
+        </select></label>
+      <button id="measure" type="button">Measure</button>
+    </div>
+    <div id="measuring" hidden>
+      <progress id="progress" max="1" value="0"></progress>
+      <p class="note">The map waits while the runs are calculated. A short measurement takes a minute or two, a thorough one three times as long, and more traffic takes longer.</p>
+      <button id="measure-stop" type="button" class="quiet">Stop</button>
+    </div>
+    <div id="result" hidden>
+      <p id="verdict"></p>
+      <table id="result-table">
+        <thead><tr><th scope="col">Wait in seconds</th><th scope="col">A</th><th scope="col">B</th><th scope="col">B − A</th></tr></thead>
+        <tbody id="result-rows"></tbody>
+      </table>
+      <p class="note" id="how"></p>
+    </div>
+  </section>
+
+  <section id="single-waits" aria-label="Average wait">
     <h2>Average wait</h2>
     <output id="wait-all">–</output>
     <p class="note">Extra time compared with an empty road and green lights, for the <span id="counted">0</span> vehicles that arrived after <span id="since"></span> and have left again.</p>
@@ -69,7 +123,7 @@
     <p id="overloaded" class="warning" hidden>More traffic arrives than the junction lets through, so the waits keep growing.</p>
   </section>
 
-  <section aria-label="On the road now">
+  <section id="on-the-road" aria-label="On the road now">
     <h2>On the road now</h2>
     <dl class="counts">
       <div><dt>Motorbikes</dt><dd id="count-motorbike">0</dd></div>

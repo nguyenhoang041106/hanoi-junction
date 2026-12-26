@@ -14,6 +14,8 @@ import {
 import { chooseOffset } from './filtering.js';
 
 const STOPPED = 0.5;            // m/s; slower than this counts as standing still
+const LONG = 6;                 // metres; buses and trucks sweep over the place of riders beside them
+const MOST_HELD = 12;           // seconds one who made room waits for the other to go past
 
 // Drivers whose turn is banned drive on, turn back `distance` metres past the
 // stop line and come in again. `time` is what turning back itself costs. Assumed.
@@ -116,7 +118,7 @@ export class Simulation {
         wanted: a.wanted ?? a.movement, next: a.next ?? null, stoppedTime: a.stoppedTime ?? 0,
         s: p.length / 2, d, v: a.desiredSpeed, a: 0, lateral: 0, lean: 0,
         x: 0, y: 0, heading: 0,
-        light: 'red', enteredAt: Infinity, mayGo: false, crossSlow: 0, claim: Infinity, wentAheadOf: new Set(), stuck: 0, backing: 0, pinnedBy: null, lettingOut: null, boldness: 1, targetD: d,
+        light: 'red', enteredAt: Infinity, mayGo: false, crossSlow: 0, claim: Infinity, wentAheadOf: new Set(), stuck: 0, backing: 0, pinnedBy: null, lettingOut: null, held: 0, boldness: 1, targetD: d,
       };
       movement.path.bodyAt(v.s, d, v.length, v);
       if (!this.fits(v)) continue;
@@ -457,32 +459,53 @@ export class Simulation {
    * unless the way past is on the left. Of two that touch, the shorter rolls back.
    */
   stepsBack(v) {
-    if (v.enteredAt === Infinity) return false;
+    // Before the stop line only a rider beside someone who is turning already has to.
+    if (v.enteredAt === Infinity && v.backing <= 0 && !(v.type === 'motorbike' && v.pinnedBy?.enteredAt < Infinity)) return false;
     if (v.backing <= 0) {
       if (v.backing < 0) v.backing = Math.min(0, v.backing + this.dt);
       if (v.backing < 0 || v.stuck < 5 || v.v > 0.05) return false;
       const other = this.isPinned(v) ? v.pinnedBy : this.faces(v);
       if (!other) return false;
       v.backing = 2.5;
-      v.lettingOut = v.type === 'motorbike' ? null : other;
+      v.lettingOut = v.type === 'motorbike' && other.length < LONG ? null : other;
       v.pinnedBy = null;
     }
     v.backing = Math.max(0, v.backing - this.dt);
     if (v.backing === 0) {
-      // A car goes on until it is out of the other's way. After that the usual right of way holds again.
-      if (v.lettingOut && this.inTheWay(v.lettingOut, v)) v.backing = this.dt;
-      else v.stuck = 0;
+      // A car, or a rider beside a long vehicle, goes on until it is out of the other's way.
+      const other = v.lettingOut;
+      if (other && this.inTheWay(other, v)) v.backing = this.dt;
+      else if (other && other.s < other.movement.exitS && this.inTheWay(v, other) && v.held < MOST_HELD) {
+        // Out of the way: stand still until the other has gone past.
+        v.held += this.dt;
+        v.backing = this.dt;
+        return this.standsStill(v);
+      } else { v.stuck = 0; v.held = 0; }
     }
     const m = v.movement, step = 0.35 * this.dt;
     const half = v.width / 2 + 0.1;
     const toLeft = v.targetD > v.d + 0.3;
     const onRoad = toLeft ? v.d + step < m.highAt(v.s) - half : v.d - step > m.lowAt(v.s) + half;
     const side = onRoad && v.type === 'motorbike' ? v.d + (toLeft ? step : -step) : v.d;
-    if (!this.tryPose(v, v.s - step, side, v.lean) && !this.tryPose(v, v.s - step, v.d, v.lean) && (side === v.d || !this.tryPose(v, v.s, side, v.lean))) {
-      v.backing = -2;                 // no room behind either: try again in a while
+    if (!this.tryPose(v, v.s - step, side, v.lean) && !this.tryPose(v, v.s - step, v.d, v.lean)) {
+      const behind = v.pinnedBy;
+      // No room behind either: try again in a while, soon if a rider there makes room.
+      if (side === v.d || !this.tryPose(v, v.s, side, v.lean)) v.backing = this.passesOn(v, behind) ? -0.5 : -2;
     } else if (Math.abs(v.targetD - v.d) < 0.3 || v.movement.turn !== 'through') v.targetD = v.d;
+    return this.standsStill(v);
+  }
+
+  /** Not driving on: at a standstill, or walking or rolling back. */
+  standsStill(v) {
     v.v = 0; v.a = 0; v.lateral = 0;
     v.stoppedTime += this.dt;
+    return true;
+  }
+
+  /** Asks a rider who stands right behind v to go back as well. */
+  passesOn(v, j) {
+    if (v.type !== 'motorbike' || !j || j.type !== 'motorbike' || j.movement.from !== v.movement.from || j.s > v.s || j.v > 0.05) return false;
+    if (j.backing <= 0) { j.backing = 2.5; j.lettingOut = v.lettingOut; }
     return true;
   }
 

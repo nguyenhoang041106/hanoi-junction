@@ -1,39 +1,52 @@
-// The page: runs the simulation, draws it and answers the controls.
+// The page: runs one design or two side by side, draws them and answers the controls.
 
 import { Simulation } from '../sim/simulation.js';
 import { tranThaiTong } from '../data/tran-thai-tong.js';
 import { waitingTimes } from '../sim/waiting.js';
 import { changes } from '../design/edit.js';
+import { Comparison, EFFORT, MOST_EXTRA } from '../design/compare.js';
 import { Painter } from './painter.js';
-import { Editor } from './editor.js';
+import { Editor, fresh } from './editor.js';
+import { MapView, pixels } from './map-view.js';
+import { verdictText, resultRows, howText } from './report.js';
 
 const START_TRAFFIC = 35;     // per cent of the published count, which this junction can serve
 const WARM_UP = 90;           // seconds run before the first picture, so the roads are not empty
 const OVERLOADED = 20;        // vehicles queueing beyond the map before the page says so
 const FRAME_BUDGET = 40;      // milliseconds of calculation allowed for one picture
+const PIECE = 400;            // steps of a comparison between two pictures at most
 
 const $ = (id) => document.getElementById(id);
-const canvas = $('view');
-const ctx = canvas.getContext('2d');
-const makeCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height });
+const make = (tag, props, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
+const makeCanvas = (width, height) => make('canvas', { width, height });
 
 const real = tranThaiTong;
-let design = real;
-let sim, painter, playing = true, speed = 1, owed = 0, last = performance.now(), panelAt = -1, late = 0, countFrom = 0;
+const map = new MapView();
+const side = (letter, canvas) => ({ letter, canvas, design: real, changes: [], sim: null, painter: null });
+const sides = { a: side('A', $('view-a')), b: side('B', $('view')) };      // alone on the page, B is simply "the design"
+const plans = { a: fresh(real), b: fresh(real) };
+let comparing = false, comparison = null;
+let playing = true, speed = 1, owed = 0, last = performance.now(), panelAt = -1, late = 0, countFrom = 0, editor;
+
+const shown = () => (comparing ? [sides.a, sides.b] : [sides.b]);
+const traffic = () => Number($('traffic').value);
+const seed = () => Math.max(1, Math.round(Number($('seed').value)) || 1);
 
 function restart() {
-  const seed = Math.max(1, Math.round(Number($('seed').value)) || 1);
-  $('seed').value = seed;
-  sim = new Simulation(design, { seed, scale: Number($('traffic').value) / 100 });
-  while (sim.time < WARM_UP - 1e-6) sim.step();
-  if (!painter) { painter = new Painter(sim.junction, makeCanvas); home(); }
-  else painter.setJunction(sim.junction);
+  $('seed').value = seed();
+  for (const s of shown()) {
+    s.sim = new Simulation(s.design, { seed: seed(), scale: traffic() / 100 });
+    while (s.sim.time < WARM_UP - 1e-6) s.sim.step();
+    if (!s.painter) s.painter = new Painter(s.sim.junction, makeCanvas);
+    else s.painter.setJunction(s.sim.junction);
+    map.reach = s.painter.scene.reach;
+  }
   owed = 0;
-  countFrom = sim.time;                      // vehicles of the warm-up met emptier roads
+  countFrom = sides.b.sim.time;              // vehicles of the warm-up met emptier roads
   showPanel();
 }
 
-function step() {
+function step(sim) {
   for (const v of sim.vehicles) { v.lastX = v.x; v.lastY = v.y; v.lastHeading = v.heading; }
   sim.step();
 }
@@ -42,36 +55,25 @@ function frame(now) {
   requestAnimationFrame(frame);
   const passed = Math.min(0.25, (now - last) / 1000);
   last = now;
-  if (playing) {
+  const began = performance.now();
+  const spent = () => performance.now() - began >= FRAME_BUDGET;
+  const views = shown(), { dt } = sides.b.sim;
+  if (comparison) measureOn(spent);
+  else if (playing) {
     owed += passed * speed;
-    const began = performance.now();
-    while (owed >= sim.dt && performance.now() - began < FRAME_BUDGET) { step(); owed -= sim.dt; }
-    late = owed >= sim.dt ? late + 1 : Math.max(0, late - 1);
-    if (owed >= sim.dt) owed = 0;            // never try to catch up later
+    while (owed >= dt && !spent()) { for (const s of views) step(s.sim); owed -= dt; }
+    late = owed >= dt ? late + 1 : Math.max(0, late - 1);
+    if (owed >= dt) owed = 0;                // never try to catch up later
     $('slow').hidden = late < 20;
   }
-  resize();
-  painter.draw(ctx, canvas.width, canvas.height, sim, owed / sim.dt, pixels());
-  if (Math.abs(sim.time - panelAt) >= 0.5) showPanel();
-}
-
-const pixels = () => window.devicePixelRatio || 1;
-
-function resize() {
-  const box = canvas.getBoundingClientRect();
-  const width = Math.max(1, Math.round(box.width * pixels())), height = Math.max(1, Math.round(box.height * pixels()));
-  if (canvas.width === width && canvas.height === height) return;
-  if (canvas.width) painter.camera.scale *= Math.sqrt((width * height) / (canvas.width * canvas.height));
-  canvas.width = width;
-  canvas.height = height;
-}
-
-/** Shows the junction and the first queue of every road. */
-function home() {
-  const box = canvas.getBoundingClientRect();
-  canvas.width = Math.max(1, Math.round(box.width * pixels()));
-  canvas.height = Math.max(1, Math.round(box.height * pixels()));
-  painter.camera = { x: 0, y: 0, scale: Math.max(canvas.width / 130, canvas.height / 100) };
+  let factor = 1;
+  for (const s of views) factor = map.fit(s.canvas);          // B, which is always shown, decides
+  map.camera.scale *= factor;
+  for (const s of views) {
+    s.painter.camera = map.camera;
+    s.painter.draw(s.canvas.getContext('2d'), s.canvas.width, s.canvas.height, s.sim, owed / dt, pixels());
+  }
+  if (Math.abs(sides.b.sim.time - panelAt) >= 0.5) showPanel();
 }
 
 function clockText(t) {
@@ -79,22 +81,23 @@ function clockText(t) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+const waitText = (mean) => (mean === null ? '–' : `${Math.round(mean)} s`);
+
 function showPanel() {
+  const { sim } = sides.b;
   panelAt = sim.time;
   $('clock').textContent = clockText(sim.time);
+  if (comparing) showBoth();
+  else showOne(sim);
+}
+
+function showOne(sim) {
   const counts = { motorbike: 0, car: 0, bus: 0, truck: 0 };
   for (const v of sim.vehicles) counts[v.type]++;
   for (const type of Object.keys(counts)) $(`count-${type}`).textContent = counts[type];
   $('through').textContent = sim.finished.length;
-  const outside = sim.waitingToEnter();
-  const round = sim.goingRound();
+  const outside = sim.waitingToEnter(), round = sim.goingRound();
   $('outside').textContent = (outside ? `${outside} more are queueing beyond the edge of the map. ` : '') + (round ? `${round} are on a detour because their turn is banned.` : '');
-  showWaits(outside);
-}
-
-const waitText = (mean) => (mean === null ? '–' : `${Math.round(mean)} s`);
-
-function showWaits(outside) {
   const { all, roads } = waitingTimes(sim, countFrom);
   $('wait-all').textContent = waitText(all.mean);
   $('counted').textContent = all.count;
@@ -107,28 +110,41 @@ function showWaits(outside) {
   $('overloaded').hidden = outside < OVERLOADED;
 }
 
-/** One line of the waiting table for each road. */
+function showBoth() {
+  const full = [];
+  for (const [name, { sim, letter }] of Object.entries(sides)) {
+    const { all, roads } = waitingTimes(sim, countFrom);
+    $(`all-${name}`).textContent = waitText(all.mean);
+    for (const [arm, road] of Object.entries(roads)) {
+      $(`two-${arm}-${name}`).textContent = waitText(road.mean);
+      $(`two-queue-${arm}-${name}`).textContent = road.queue;
+    }
+    if (sim.waitingToEnter() >= OVERLOADED) full.push(letter);
+  }
+  $('overloaded-two').hidden = !full.length;
+  $('overloaded-two').textContent = `In ${full.join(' and ')} more traffic arrives than the junction lets through, so the waits keep growing.`;
+}
+
+/** One line for each road in the two waiting tables. */
 function buildWaits() {
-  const body = $('waits').querySelector('tbody');
-  for (const [arm, { street }] of Object.entries(design.arms)) {
-    const row = document.createElement('tr');
-    const name = document.createElement('th');
-    name.scope = 'row';
-    name.textContent = street;
-    row.append(name);
-    for (const id of [`wait-${arm}-motorbike`, `wait-${arm}-car`, `queue-${arm}`]) row.append(Object.assign(document.createElement('td'), { id }));
-    body.append(row);
+  for (const [arm, { street }] of Object.entries(real.arms)) {
+    for (const [table, ids] of [
+      ['waits', [`wait-${arm}-motorbike`, `wait-${arm}-car`, `queue-${arm}`]],
+      ['waits-two', [`two-${arm}-a`, `two-${arm}-b`, `two-queue-${arm}-a`, `two-queue-${arm}-b`]],
+    ]) {
+      $(table).querySelector('tbody').append(make('tr', {}, make('th', { scope: 'row', textContent: street }), ...ids.map((id) => make('td', { id }))));
+    }
   }
 }
 
-/** Says which design is running and how it differs from the real junction. */
-function showDesign(list) {
-  const box = $('running');
-  box.replaceChildren(Object.assign(document.createElement('p'), { textContent: list.length ? 'Running your design:' : 'Running the real junction as published.' }));
-  if (!list.length) return;
-  const items = document.createElement('ul');
-  items.append(...list.map((text) => Object.assign(document.createElement('li'), { textContent: text })));
-  box.append(items);
+/** Says which design runs on each side and how it differs from the real junction. */
+function showDesigns() {
+  $('running').replaceChildren(...shown().flatMap(({ letter, changes: list }) => {
+    const what = list.length ? 'your design' : 'the real junction as published';
+    const title = make('p', { textContent: comparing ? `${letter}: ${what}` : `Running ${what}${list.length ? ':' : '.'}` });
+    return list.length ? [title, make('ul', {}, ...list.map((textContent) => make('li', { textContent })))] : [title];
+  }));
+  for (const [name, { letter, changes: list }] of Object.entries(sides)) $(`caption-${name}`).textContent = `${letter}: ${list.length ? 'your design' : 'the real junction'}`;
 }
 
 function openEditor(open) {
@@ -137,43 +153,90 @@ function openEditor(open) {
   document.body.classList.toggle('editing', open);
 }
 
+function edit(name) {
+  $(`edit-${name}`).checked = true;
+  $('copy-other').textContent = `Copy ${name === 'a' ? 'B' : 'A'} to here`;
+  editor.open(name);
+}
+
+function compare(on) {
+  comparing = on;
+  stopMeasuring();
+  $('compare').textContent = on ? 'Back to one design' : 'Compare two designs';
+  $('compare').setAttribute('aria-pressed', String(on));
+  document.body.classList.toggle('comparing', on);
+  for (const id of ['side-a', 'caption-b', 'which', 'compare-live', 'measure-box']) $(id).hidden = !on;
+  for (const id of ['single-waits', 'on-the-road']) $(id).hidden = on;
+  edit('b');
+  showDesigns();
+  if (on) restart();                         // both sides start at the same moment
+  else showPanel();
+  map.home(sides.b.canvas);
+}
+
+function measure() {
+  const { pairs, window } = EFFORT[$('effort').value];
+  comparison = new Comparison([sides.a.design, sides.b.design], { pairs, window, scale: traffic() / 100, seed: seed() });
+  $('result').hidden = true;
+  $('ready').hidden = true;
+  $('measuring').hidden = false;
+  $('progress').value = 0;
+}
+
+function measureOn(spent) {
+  comparison.work(PIECE, spent);
+  $('progress').value = comparison.progress;
+  if (!comparison.done) return;
+  const result = comparison.results();
+  $('verdict').textContent = verdictText(result);
+  $('result-rows').replaceChildren(...resultRows(result, real.arms).map((r) => make('tr', {},
+    make('th', { scope: 'row', textContent: r.name }), make('td', { textContent: r.a }), make('td', { textContent: r.b }),
+    make('td', { textContent: r.difference, className: r.clear ? '' : 'unclear' }))));
+  $('how').textContent = howText(result, { pairs: comparison.pairs, seed: comparison.seed, traffic: traffic(), minutes: MOST_EXTRA / 60 });
+  stopMeasuring();
+  $('result').hidden = false;
+}
+
+/** Also takes away a result that no longer belongs to what is on the page. */
+function stopMeasuring() {
+  comparison = null;
+  $('result').hidden = true;
+  $('ready').hidden = false;
+  $('measuring').hidden = true;
+}
+
 function showTraffic() {
-  $('traffic-value').textContent = `${$('traffic').value}%`;
+  $('traffic-value').textContent = `${traffic()}%`;
   let total = 0;
-  for (const byType of Object.values(design.demand)) for (const n of Object.values(byType)) total += n;
-  $('traffic-note').textContent = `${Math.round(total * $('traffic').value / 100).toLocaleString('en')} vehicles an hour. 100% is the published count.`;
-}
-
-function zoom(factor, x, y) {
-  const c = painter.camera;
-  const scale = Math.min(60 * pixels(), Math.max(canvas.width / 420, c.scale * factor));
-  const wx = c.x + (x - canvas.width / 2) / c.scale, wy = c.y - (y - canvas.height / 2) / c.scale;
-  painter.camera = { x: wx - (x - canvas.width / 2) / scale, y: wy + (y - canvas.height / 2) / scale, scale };
-}
-
-function move(dx, dy) {
-  const c = painter.camera, limit = painter.scene.reach;
-  const keep = (v) => Math.min(limit, Math.max(-limit, v));
-  painter.camera = { x: keep(c.x - dx / c.scale), y: keep(c.y + dy / c.scale), scale: c.scale };
+  for (const byType of Object.values(real.demand)) for (const n of Object.values(byType)) total += n;
+  $('traffic-note').textContent = `${Math.round(total * traffic() / 100).toLocaleString('en')} vehicles an hour. 100% is the published count.`;
 }
 
 function connect() {
-  $('title').textContent = design.name;
-  $('source').textContent = design.about;
+  $('title').textContent = real.name;
+  $('source').textContent = real.about;
   $('traffic').value = START_TRAFFIC;
   showTraffic();
   buildWaits();
-  showDesign([]);
-  new Editor(real, {
+  showDesigns();
+  editor = new Editor(real, {
     steps: $('steps'), lanes: $('lanes'), cycle: $('cycle'), problems: $('problems'),
     addStep: $('add-step'), rightFree: $('right-free'), run: $('run-design'), real: $('real-design'),
-  }, (next, draft) => {
-    design = next;
-    showDesign(changes(real, draft));
+  }, plans, (name, design, draft) => {
+    sides[name].design = design;
+    sides[name].changes = changes(real, draft);
+    stopMeasuring();
+    showDesigns();
     restart();
   });
+  edit('b');
+  for (const name of ['a', 'b']) $(`edit-${name}`).addEventListener('change', () => { if ($(`edit-${name}`).checked) edit(name); });
+  $('copy-other').addEventListener('click', () => editor.copy(editor.name === 'a' ? 'b' : 'a'));
   $('change').addEventListener('click', () => openEditor($('editor').hidden));
   $('close-editor').addEventListener('click', () => { openEditor(false); $('change').focus(); });
+  $('compare').addEventListener('click', () => compare(!comparing));
+  $('measure').addEventListener('click', measure);
+  $('measure-stop').addEventListener('click', stopMeasuring);
 
   $('play').addEventListener('click', () => {
     playing = !playing;
@@ -184,50 +247,17 @@ function connect() {
   }
   $('traffic').addEventListener('input', () => {
     showTraffic();
-    sim.demand.setScale(Number($('traffic').value) / 100, sim.time);
-    countFrom = sim.time;
+    stopMeasuring();
+    for (const { sim } of shown()) sim.demand.setScale(traffic() / 100, sim.time);
+    countFrom = sides.b.sim.time;
     showPanel();
   });
-  $('restart').addEventListener('click', restart);
-  $('home').addEventListener('click', home);
-
-  // One finger or the mouse moves the map, two fingers or the wheel zoom it.
-  const fingers = new Map();
-  canvas.addEventListener('pointerdown', (e) => {
-    fingers.set(e.pointerId, [e.clientX, e.clientY]);
-    if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
-  });
-  canvas.addEventListener('pointermove', (e) => {
-    const before = fingers.get(e.pointerId);
-    if (!before) return;
-    const p = pixels();
-    if (fingers.size === 2) {
-      const other = [...fingers].find(([id]) => id !== e.pointerId)[1];
-      const box = canvas.getBoundingClientRect();
-      const was = Math.hypot(before[0] - other[0], before[1] - other[1]);
-      const is = Math.hypot(e.clientX - other[0], e.clientY - other[1]);
-      if (was > 5) zoom(is / was, ((e.clientX + other[0]) / 2 - box.left) * p, ((e.clientY + other[1]) / 2 - box.top) * p);
-    } else {
-      move((e.clientX - before[0]) * p, (e.clientY - before[1]) * p);
-    }
-    fingers.set(e.pointerId, [e.clientX, e.clientY]);
-  });
-  for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, (e) => fingers.delete(e.pointerId));
-  canvas.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    const box = canvas.getBoundingClientRect();
-    zoom(Math.exp(-e.deltaY * 0.0015), (e.clientX - box.left) * pixels(), (e.clientY - box.top) * pixels());
-  }, { passive: false });
-  canvas.addEventListener('keydown', (e) => {
-    const push = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[e.key];
-    if (push) move(push[0] * pixels(), push[1] * pixels());
-    else if (e.key === '+' || e.key === '=') zoom(1.2, canvas.width / 2, canvas.height / 2);
-    else if (e.key === '-') zoom(1 / 1.2, canvas.width / 2, canvas.height / 2);
-    else return;
-    e.preventDefault();
-  });
+  $('restart').addEventListener('click', () => { stopMeasuring(); restart(); });
+  $('home').addEventListener('click', () => map.home(sides.b.canvas));
+  for (const { canvas } of Object.values(sides)) map.listen(canvas);
 }
 
 connect();
 restart();
+map.home(sides.b.canvas);
 requestAnimationFrame(frame);

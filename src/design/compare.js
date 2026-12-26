@@ -8,13 +8,14 @@
 import { Simulation } from '../sim/simulation.js';
 
 export const EFFORT = {
-  short: { pairs: 3, window: 300 },
-  normal: { pairs: 5, window: 600 },
+  short: { pairs: 5, window: 300 },
+  thorough: { pairs: 10, window: 600 },
 };
 
 const WARM_UP = 240;          // seconds before the first counted vehicle
-const SHIFT = 37;             // each pair starts counting this much later, at another moment of the lights
-const MOST_EXTRA = 900;       // seconds the last counted vehicles get to leave
+const SHIFT = 37;             // each pair starts counting at another moment of the lights,
+const MOST_SHIFT = 150;       // up to this much later
+export const MOST_EXTRA = 900;       // seconds the last counted vehicles get to leave
 
 // Student's t for a 95% range, by the number of pairs.
 const T95 = [0, 0, 12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262];
@@ -45,7 +46,7 @@ export class Comparison {
 
   /** When pair i starts counting. */
   startOf(i) {
-    return this.warmUp + i * SHIFT;
+    return this.warmUp + (i * SHIFT) % MOST_SHIFT;
   }
 
   /** Does some of the work: at most `steps` steps, or until `enough()` says so. */

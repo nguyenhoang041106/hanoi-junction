@@ -33,18 +33,38 @@ function arrow(turn, degrees = 0) {
   return picture;
 }
 
+/** The draft on the controls of one side, and the one that runs. */
+export const fresh = (base) => ({ draft: draftOf(base), applied: JSON.stringify(draftOf(base)) });
+
 export class Editor {
-  /** @param run called with the finished design and its draft */
-  constructor(base, elements, run) {
+  /**
+   * @param plans the drafts that can be edited, by name; made with fresh()
+   * @param run called with the name, the finished design and its draft
+   */
+  constructor(base, elements, plans, run) {
     this.base = base;
     this.el = elements;
+    this.plans = plans;
     this.run = run;
-    this.draft = draftOf(base);
-    this.applied = JSON.stringify(this.draft);
     this.el.addStep.addEventListener('click', () => this.edit(() => addStep(this.draft)));
     this.el.rightFree.addEventListener('change', () => this.edit(() => setRightFree(this.draft, this.el.rightFree.checked)));
     this.el.run.addEventListener('click', () => this.apply());
-    this.el.real.addEventListener('click', () => { this.draft = draftOf(base); this.apply(); });
+    this.el.real.addEventListener('click', () => { this.plans[this.name].draft = draftOf(base); this.apply(); });
+  }
+
+  get draft() {
+    return this.plans[this.name].draft;
+  }
+
+  /** Puts the draft of that name on the controls. */
+  open(name) {
+    this.name = name;
+    this.show();
+  }
+
+  /** Puts a copy of what runs on another side on the controls. */
+  copy(other) {
+    this.plans[this.name].draft = JSON.parse(this.plans[other].applied);
     this.show();
   }
 
@@ -54,9 +74,9 @@ export class Editor {
   }
 
   apply() {
-    this.applied = JSON.stringify(this.draft);
+    this.plans[this.name].applied = JSON.stringify(this.draft);
     this.show();
-    this.run(buildDesign(this.base, this.draft), this.draft);
+    this.run(this.name, buildDesign(this.base, this.draft), this.draft);
   }
 
   show() {
@@ -69,7 +89,7 @@ export class Editor {
     el.rightFree.checked = draft.rightFree;
     const wrong = problems(this.base, draft);
     el.problems.replaceChildren(...wrong.map((text) => make('li', { textContent: text })));
-    el.run.disabled = wrong.length > 0 || JSON.stringify(draft) === this.applied;
+    el.run.disabled = wrong.length > 0 || JSON.stringify(draft) === this.plans[this.name].applied;
     if (key) this.find(key)?.focus();
   }
 
