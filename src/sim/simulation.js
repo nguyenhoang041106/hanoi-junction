@@ -260,7 +260,16 @@ export class Simulation {
       v.claim = Infinity;
       slow = Math.max(slow, waitAt(stopS));
     }
+    if (outside && v.length > 3 && stopS - front < reach && this.besideLongTurn(v)) slow = Math.max(slow, waitAt(stopS));
     return slow;
+  }
+
+  /** True when a bus or truck and v would turn side by side, for which the corner has no room. */
+  besideLongTurn(v) {
+    const m = v.movement;
+    if (m.turn === 'through') return false;
+    return this.grid.near(v.x, v.y, 30, this.near).some((j) => j.movement === m && j.enteredAt < Infinity && j.length > 3
+      && (v.length > LONG || j.length > LONG) && j.s - j.length / 2 < m.path.arcEnd && Math.abs(j.d - v.d) > 1.5);
   }
 
   /** True when a vehicle of the previous green still has to cross v's way. */
@@ -512,9 +521,9 @@ export class Simulation {
     return true;
   }
 
-  /** Asks a rider who stands right behind v to go back as well. */
+  /** Asks whoever stands right behind v to go back as well. */
   passesOn(v, j) {
-    if (v.type !== 'motorbike' || !j || j.type !== 'motorbike' || j.movement.from !== v.movement.from || j.s > v.s || j.v > 0.05) return false;
+    if (!j || j.movement.from !== v.movement.from || j.s > v.s || j.v > 0.05) return false;
     if (j.backing <= 0) { j.backing = 2.5; j.lettingOut = v.lettingOut; }
     return true;
   }

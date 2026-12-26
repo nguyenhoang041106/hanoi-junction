@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Simulation } from '../src/sim/simulation.js';
+import { randomStream } from '../src/sim/rng.js';
 import { tranThaiTong } from '../src/data/tran-thai-tong.js';
 import { quangTrung } from '../src/data/quang-trung.js';
 import { voChiCong } from '../src/data/vo-chi-cong.js';
@@ -53,7 +54,42 @@ const noLeftFromXuanLa = (() => {
   return buildDesign(voChiCong, draft);
 })();
 
-for (const [name, design, seed, end, scale = 0.35] of [
+// Quang Trung - Lê Trọng Tấn with its first ready-made idea.
+const quangTrungIdea = (() => {
+  const draft = draftOf(quangTrung);
+  banTurns(draft, quangTrung.ideas[0].ban);
+  return buildDesign(quangTrung, draft);
+})();
+
+// Several lanes that all turn right, under the lights.
+const rightTurnLanes = (() => {
+  const draft = draftOf(tranThaiTong);
+  Object.assign(draft.arms.A, { lanes: [['right'], ['right']], lanesOut: 3 });
+  Object.assign(draft.arms.B, { lanes: [['left'], ['through'], ['through', 'right']], lanesOut: 3 });
+  Object.assign(draft.arms.C, { lanes: [['left', 'through'], ['through', 'right'], ['right']] });
+  draft.rightFree = false;
+  draft.steps = [
+    { green: 51, go: ['A.left', 'B.left', 'A.through'] },
+    { green: 37, go: ['C.left', 'C.through', 'D.left', 'D.through', 'C.right', 'D.right'] },
+    { green: 41, go: ['A.through', 'B.through', 'A.right', 'B.right'] },
+  ];
+  return buildDesign(tranThaiTong, draft);
+})();
+const onlyRight = (() => {
+  const draft = draftOf(tranThaiTong);
+  Object.assign(draft.arms.A, { lanes: [['through'], ['through'], ['through', 'right']], lanesOut: 4 });
+  Object.assign(draft.arms.B, { lanes: [['right'], ['right'], ['right']], lanesOut: 3 });
+  draft.arms.D.lanesOut = 3;
+  draft.rightFree = false;
+  draft.steps = [
+    { green: 49, go: ['A.left', 'B.left'] },
+    { green: 5, go: ['C.left', 'C.through', 'D.left', 'D.through', 'C.right', 'D.right'] },
+    { green: 48, go: ['A.through', 'B.through', 'A.right', 'B.right'] },
+  ];
+  return buildDesign(tranThaiTong, draft);
+})();
+
+for (const [name, design, seed, end, scale = 0.35, random = earlierStream] of [
   ['a rider beside a turning bus', noLeftFromSide, 4, 470],
   ['a row of riders beside a turning bus', noLeftFromSide, 8, 1030],
   ['two riders nose to nose, one with another behind', noLeftFromMain, 8, 980],
@@ -61,9 +97,12 @@ for (const [name, design, seed, end, scale = 0.35] of [
   ['a rider who leans against the car behind the bus', quangTrung, 1, 400, 0.7],
   ['a rider between the kerb and a bus that turns right', noLeftFromXuanLa, 3, 940, 0.25],
   ['a rider beside the tail of a bus that turns right', noLeftFromSide, 42, 680, 0.7],
+  ['riders right behind a car that has to go back', quangTrungIdea, 15, 480, 0.6, randomStream],
+  ['a car and a bus that turn right side by side', rightTurnLanes, 129, 400, 0.28],
+  ['a rider beside a bus, with a car behind', onlyRight, 141, 220, 0.28],
 ]) {
   test(`${name}: they make room`, () => {
-    const sim = new Simulation(design, { seed, scale, random: earlierStream });
+    const sim = new Simulation(design, { seed, scale, random });
     while (sim.time < end) {
       sim.step();
       if (sim.steps % 50) continue;
