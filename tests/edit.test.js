@@ -117,6 +117,8 @@ test('lanes can be added and taken away, from one to four each way', () => {
   assert.equal(d.arms.C.lanesOut, 3);
   for (let i = 0; i < 6; i++) removeLane(d, 'C', 'out');
   assert.equal(d.arms.C.lanesOut, 1);
+  removeLane(d, 'D');                                          // only one lane may go straight on into it
+  assert.deepEqual(problems(tranThaiTong, d), []);
   assert.equal(buildDesign(tranThaiTong, d).arms.C.lanesOut, 1);
 });
 
@@ -136,4 +138,16 @@ test('a plan in which nobody gets green is refused', () => {
   const d = start();
   d.steps = [];
   assert.notDeepEqual(problems(tranThaiTong, d), []);
+});
+
+test('every lane needs a lane to go on into', () => {
+  const straight = start();
+  removeLane(straight, 'B', 'out');
+  assert.match(problems(tranThaiTong, straight).join(), /Trần Thái Tông \(south\).*lane 3.*straight.*only 2 lanes leave.*\(north\)/);
+  const left = start();
+  left.arms.A.lanes = [['left'], ['left'], ['left', 'through', 'right']];
+  assert.match(problems(tranThaiTong, left).join(), /lane 3.*left.*only 2 lanes leave.*Duy Tân/);
+  const right = start();
+  right.arms.A.lanes = [['left', 'through', 'right'], ['right'], ['right']];
+  assert.match(problems(tranThaiTong, right).join(), /lane 1.*right.*only 2 lanes leave.*Thành Thái/);
 });

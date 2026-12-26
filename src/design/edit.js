@@ -69,8 +69,12 @@ export function problems(base, draft) {
     if (axes.size > 1) out.push(`Step ${i + 1}: green for roads that cross each other.`);
   });
   const junction = buildJunction(buildDesign(base, draft));
-  for (const m of Object.keys(junction.movements)) {
+  for (const [m, { to, lanes }] of Object.entries(junction.movements)) {
     const [arm, turn] = m.split('.');
+    // Lanes line up from the median, except that right turns keep to the kerb.
+    const kerb = draft.arms[arm].lanes.length - 1, room = draft.arms[to].lanesOut;
+    const lost = lanes.find((i) => (turn === 'right' ? kerb - i : i) >= room);
+    if (lost !== undefined) out.push(`${street(arm)}: lane ${lost + 1} goes ${WORDS[turn]}, but only ${room} ${room === 1 ? 'lane leaves' : 'lanes leave'} along ${street(to)}.`);
     if (lit(draft, m) && !draft.steps.some((s) => s.go.includes(m))) out.push(`${street(arm)}: traffic going ${WORDS[turn]} gets no green.`);
   }
   for (const [m, banned] of Object.entries(junction.banned)) {
