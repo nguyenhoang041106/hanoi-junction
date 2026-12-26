@@ -1,16 +1,18 @@
 // Puts the outcome of a comparison into words and a table.
 
+import { EFFORT } from '../design/compare.js';
+
 const NAMES = { motorbike: 'Motorbikes', car: 'Cars', slow: '1 in 20 waits longer than', through: 'Vehicles through an hour' };
 const minus = (text) => text.replace('-', '−');
 const seconds = (x) => minus(x.toFixed(1));
 const whole = (x) => minus(Math.round(x).toLocaleString('en'));
 const signed = (x, text) => (x > 0 ? '+' : '') + text(x);
 
-export function verdictText({ verdict, rows }) {
+export function verdictText({ verdict, rows }, pairs) {
   if (!rows.length) return 'Too few vehicles for an answer. Try more traffic.';
   const { mean, half } = rows[0], size = Math.abs(mean);
   if (verdict === 'same') return 'Both designs give exactly the same waits.';
-  if (verdict === 'unclear') return `No clear winner. The average waits differ by ${size.toFixed(1)} s, and chance alone can make ± ${half.toFixed(1)} s. A thorough measurement may settle it.`;
+  if (verdict === 'unclear') return `No clear winner. The average waits differ by ${size.toFixed(1)} s, and chance alone can make ± ${half.toFixed(1)} s.${pairs < EFFORT.thorough.pairs ? ' A thorough measurement may settle it.' : ''}`;
   return `${verdict === 'b' ? 'B' : 'A'} is better: on average ${size.toFixed(1)} s less waiting for each vehicle (95% range ${(size - half).toFixed(1)} to ${(size + half).toFixed(1)} s).`;
 }
 

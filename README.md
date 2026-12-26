@@ -13,6 +13,9 @@ Build the page once with `node tools/build.mjs` (Node 20 or later) and open `dis
 - Set the amount of traffic, from 10% to 100% of the published count.
 - **Change the junction** opens a panel with the lights, lanes and turns. Set the green times, choose which arrows go in each step, reorder, add or remove steps, add or remove lanes, and allow or ban turns. A plan that cannot work is refused, with the reason: for example two crossing roads with green at once, or a lane that has nowhere to go on.
 - The same traffic number always gives exactly the same traffic.
+- **Compare two designs** puts two junctions next to each other with exactly the same vehicles arriving. Each side can be changed on its own, or copied from the other. **Measure** then runs both several times and says which one makes people wait less, or that the difference may be chance.
+
+![Left the real junction, right the same junction without left turns from Trần Thái Tông](docs/two-designs.png)
 
 ## What it models
 
@@ -34,25 +37,41 @@ The numbers are good for understanding how the model behaves. They are not a pre
 
 ## Checks
 
-`npm install`, then `npm test` runs 89 tests. The main ones:
+`npm install`, then `npm test` runs 108 tests. The main ones:
 
 - no two vehicles ever cover the same ground, also in heavily overloaded traffic, and none disappears
 - the same number gives exactly the same run
 - the delay of a single car at a red light agrees with the laws of motion within 1.5 s
-- the delay at a simple signal agrees with Webster's formula within 15% (the model comes out 8 to 9% higher)
+- the delay at a simple signal agrees with Webster's formula within 15% (the model comes out 8 to 10% higher)
 - the average wait agrees with a separate count of vehicles in the system (Little's law)
 - junctions put together at random with the controls run without an overlap or a vehicle stuck inside
 - banned turns: every driver still arrives, is counted once, and waits longer by about the detour
 - a design changed on the page runs exactly like the same design without the page
-- two traffic jams that once locked the junction up for good stay solved
+- a comparison counts the same vehicles on both sides and forgets none, gives exactly zero for two equal designs, and agrees with plain runs and with a paired t-test worked out by hand
+- for one lane of cars, the gain from 20 s more green agrees with Webster's formula (measured 14.7 s, formula 16.4 s)
+- six traffic jams that once locked the junction up for good stay solved
 - the page itself is opened and operated in jsdom
+
+## How a comparison is measured
+
+Both designs get the same vehicles. After a warm-up, all vehicles that arrive within 5 minutes (short) or 10 minutes (thorough) are followed until they have left, up to 15 minutes longer. This is done with 5 or 10 different sets of traffic. The page shows the average of both designs, the difference, and the range that a paired t-test gives for it with 95% certainty. If the range includes zero, the page says that there is no clear winner.
+
+Three examples at 35% traffic, measured thoroughly (10 pairs of runs, the same 13,862 vehicles on both sides), each against the real junction with an average wait of 73.2 s:
+
+| Change | Average wait | Difference, 95% range | Verdict |
+| --- | --- | --- | --- |
+| No left turns from Trần Thái Tông, so one step of the lights less | 25.9 s | −47.3 ± 9.5 s | better |
+| No left turns from Thành Thái and Duy Tân | 69.7 s | −3.5 ± 6.6 s | no clear winner |
+| All green times 40% shorter | 65.0 s | −8.2 ± 9.9 s | no clear winner |
+
+These figures describe the model, not the real junction. The first one also rests on an assumption: drivers whose left turn is banned go another way round that costs them 250 m and 10 s, and those streets have room for them. In reality the detour may be longer and the other streets full.
 
 ## Layout
 
 - `src/sim` the traffic engine, which knows nothing about the screen
 - `src/app` the page and the drawing
 - `src/data` the junction
-- `src/design` changing a junction, and the rules a design has to keep
+- `src/design` changing a junction, the rules a design has to keep, and the comparison
 - `tools/build.mjs` puts everything into one HTML file, `tools/picture.mjs` draws a picture without a browser
 
 MIT licence.

@@ -188,7 +188,7 @@ function measureOn(spent) {
   $('progress').value = comparison.progress;
   if (!comparison.done) return;
   const result = comparison.results();
-  $('verdict').textContent = verdictText(result);
+  $('verdict').textContent = verdictText(result, comparison.pairs);
   $('result-rows').replaceChildren(...resultRows(result, real.arms).map((r) => make('tr', {},
     make('th', { scope: 'row', textContent: r.name }), make('td', { textContent: r.a }), make('td', { textContent: r.b }),
     make('td', { textContent: r.difference, className: r.clear ? '' : 'unclear' }))));
