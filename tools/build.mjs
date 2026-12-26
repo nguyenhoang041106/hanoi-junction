@@ -49,8 +49,7 @@ export function buildPage() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const out = path.join(root, 'dist', 'hanoi-junction.html');
-  fs.mkdirSync(path.dirname(out), { recursive: true });
+  const out = path.join(root, 'hanoi-junction.html');
   const html = buildPage();
   fs.writeFileSync(out, html);
   console.log(`${path.relative(root, out)}: ${Math.round(html.length / 1024)} kB`);

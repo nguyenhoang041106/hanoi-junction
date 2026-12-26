@@ -6,9 +6,9 @@ A browser simulation of motorbike-heavy traffic at a signalised junction in Hano
 
 ## Open it
 
-Double-click `hanoi-junction.html`. It is one file that opens in the browser and needs no internet and no installation. [The guide](docs/guide.html) explains the controls and what the figures mean.
+On GitHub, press **Code**, then **Download ZIP**, and unpack it. Double-click `hanoi-junction.html`: it is one file that opens in the browser and needs no internet and no installation. The guide, `docs/guide.html`, opens the same way and explains the controls and what the figures mean.
 
-In a fresh copy of the code the page has to be built first: `node tools/build.mjs` (Node 20 or later) writes `dist/hanoi-junction.html`, and `node tools/guide.mjs` writes the guide as one file next to it.
+After a change to the code, `npm run build` (Node 20 or later) builds the page again, and a test fails while it is out of date. `node tools/guide.mjs` writes the guide with its pictures as one file, `dist/guide.html`.
 
 - Pick one of three Hanoi junctions with published traffic counts: Trần Thái Tông – Duy Tân, Quang Trung – Lê Trọng Tấn – Văn Khê, and Võ Chí Công – Xuân La. The page lists what is assumed for each.
 - Pause, or run 2, 4 or 8 times faster.
@@ -43,7 +43,7 @@ The numbers are good for understanding how the model behaves. They are not a pre
 
 ## Checks
 
-`npm install`, then `npm test` runs 172 tests in three to four minutes. The tests need Node 22.22.2, 24.15, 26 or later. The main ones:
+`npm install`, then `npm test` runs 173 tests in three to four minutes. The tests need Node 22.22.2, 24.15, 26 or later. The main ones:
 
 - no two vehicles ever cover the same ground, also in heavily overloaded traffic, and none disappears
 - the same number gives exactly the same run
