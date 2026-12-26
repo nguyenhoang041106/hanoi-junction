@@ -89,6 +89,12 @@ const onlyRight = (() => {
   return buildDesign(tranThaiTong, draft);
 })();
 
+const shorterGreens = (() => {
+  const draft = draftOf(tranThaiTong);
+  for (const step of draft.steps) step.green = Math.round(step.green * 0.6);
+  return buildDesign(tranThaiTong, draft);
+})();
+
 for (const [name, design, seed, end, scale = 0.35, random = earlierStream] of [
   ['a rider beside a turning bus', noLeftFromSide, 4, 470],
   ['a row of riders beside a turning bus', noLeftFromSide, 8, 1030],
@@ -100,6 +106,7 @@ for (const [name, design, seed, end, scale = 0.35, random = earlierStream] of [
   ['riders right behind a car that has to go back', quangTrungIdea, 15, 480, 0.6, randomStream],
   ['a car and a bus that turn right side by side', rightTurnLanes, 129, 400, 0.28],
   ['a rider beside a bus, with a car behind', onlyRight, 141, 220, 0.28],
+  ['a rider between the kerb and the front corner of a car', shorterGreens, 8, 560, 0.3, randomStream],
 ]) {
   test(`${name}: they make room`, () => {
     const sim = new Simulation(design, { seed, scale, random });

@@ -530,12 +530,13 @@ export class Simulation {
 
   /**
    * True when this vehicle wants to go on but touches one that it should let
-   * out: a longer one or, after a while, any that only waits for room itself.
+   * out: a longer one or, after a while, any that only waits for room itself
+   * or that has not come free by going back.
    */
   isPinned(v) {
     const j = v.pinnedBy;
     if (!j || v.nextA <= 0 || (j.movement.from === v.movement.from && v.stuck < 10)) return false;
-    return (v.length - j.length || v.id - j.id) < 0 || (j.nextA < 0 && v.stuck > 10);
+    return (v.length - j.length || v.id - j.id) < 0 || (j.nextA < 0 && v.stuck > 10) || (j.pinnedBy === v && v.stuck > 20);
   }
 
   /** Someone from another road who stands right in front of v, which has to make room; drivers wait longer than riders before they do. */
