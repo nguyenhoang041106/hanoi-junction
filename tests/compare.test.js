@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Simulation } from '../src/sim/simulation.js';
-import { Comparison, difference } from '../src/design/compare.js';
+import { Comparison, difference, EFFORT } from '../src/design/compare.js';
 import { draftOf, buildDesign, toggleArrow } from '../src/design/edit.js';
 import { tranThaiTong } from '../src/data/tran-thai-tong.js';
 import { withDemand } from './helpers.js';
@@ -67,6 +67,15 @@ test('the verdict needs a difference larger than chance', () => {
   assert.equal(difference([10, null, 20], [10, 30, 20]), null);
 });
 
+test('the range is as wide as a table of Student says, for the numbers of pairs that the page uses', () => {
+  for (const [pairs, t] of [[EFFORT.short.pairs, 2.776], [EFFORT.thorough.pairs, 2.262]]) {
+    const d = Array.from({ length: pairs }, (_, i) => (i * 7) % 5 - 1.3);
+    const mean = d.reduce((a, b) => a + b) / pairs;
+    const half = t * Math.sqrt(d.reduce((s, x) => s + (x - mean) ** 2, 0) / (pairs - 1) / pairs);
+    assert.ok(Math.abs(difference(d.map(() => 5), d.map((x) => 5 + x)).half - half) < 1e-3, `${pairs} pairs`);
+  }
+});
+
 test('one lane of cars: more green shortens the wait by about what the formula of Webster says', (t) => {
   const design = (green) => {
     const d = withDemand(tranThaiTong, { 'A.through': { car: 300 } }, {
@@ -99,7 +108,14 @@ test('with too much traffic it says that vehicles are left over', () => {
   const c = new Comparison([tranThaiTong, withGreen(0, 5)], { pairs: 2, window: 60, scale: 0.6, warmUp: 60, mostExtra: 20 });
   const r = finish(c);
   assert.ok(r.unfinished[1] > 0);
-  assert.ok(c.runs[0][1].vehicles.length + c.runs[0][1].unfinished > 100);
+  for (const run of c.runs.flat()) assert.equal(run.waits.length, run.vehicles.length + run.unfinished);
+  for (const [a, b] of c.runs) assert.equal(a.waits.length, b.waits.length);
+  assert.ok(c.runs[0][1].waits.length > 100);
+  // Those left over have waited long already, so leaving them out would make B look better.
+  const mean = (list) => list.reduce((s, w) => s + w.wait, 0) / list.length;
+  const gone = c.runs.map(([, b]) => b.vehicles.reduce((s, f) => s + Math.max(0, f.delay), 0) / b.vehicles.length);
+  assert.ok(Math.abs(r.rows[0].b - (mean(c.runs[0][1].waits) + mean(c.runs[1][1].waits)) / 2) < 1e-9);
+  assert.ok(r.rows[0].b > (gone[0] + gone[1]) / 2);
   assert.ok(r.rows[0].b > 0);
 });
 

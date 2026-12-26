@@ -21,7 +21,7 @@ test('another junction can be picked, and everything on the page follows', async
   assert.equal(text(page, 'source'), second.about);
   assert.deepEqual([...page.$('assumed').querySelectorAll('li')].map((li) => li.textContent), second.assumed);
   assert.equal(page.$('traffic').value, String(second.traffic));
-  assert.match(text(page, 'traffic-note'), /^6,636 /);             // half of 13,272
+  assert.match(text(page, 'traffic-note'), /^5,309 /);             // 40% of 13,272
   assert.match(text(page, 'running'), /real junction/);
   assert.deepEqual([...page.$('waits').querySelectorAll('tbody th')].map((th) => th.textContent), Object.values(second.arms).map((a) => a.street));
   assert.deepEqual(greens(page).map((i) => i.value), ['45', '45', '40']);

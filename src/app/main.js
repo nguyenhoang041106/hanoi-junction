@@ -142,17 +142,27 @@ function buildWaits() {
 /** Says which design runs on each side and how it differs from the real junction. */
 function showDesigns() {
   $('running').replaceChildren(...shown().flatMap(({ letter, changes: list }) => {
-    const what = list.length ? 'your design' : 'the real junction as published';
+    const what = `${list.length ? 'your design' : 'the real junction'} with ${traffic()}% of the counted traffic`;
     const title = make('p', { textContent: comparing ? `${letter}: ${what}` : `Running ${what}${list.length ? ':' : '.'}` });
     return list.length ? [title, make('ul', {}, ...list.map((textContent) => make('li', { textContent })))] : [title];
   }));
   for (const [name, { letter, changes: list }] of Object.entries(sides)) $(`caption-${name}`).textContent = `${letter}: ${list.length ? 'your design' : 'the real junction'}`;
 }
 
+/** Names the designs whose changes do not run yet. Measuring them would answer another question. */
+function showPending() {
+  const waiting = Object.entries(sides).filter(([name]) => (comparing || name === 'b') && editor.pending(name)).map(([, { letter }]) => letter);
+  $('pending').hidden = !waiting.length;
+  const who = comparing ? `${waiting.length > 1 ? 'Designs' : 'Design'} ${waiting.join(' and ')} ${waiting.length > 1 ? 'have' : 'has'} changes that do` : 'Your changes do';
+  $('pending').textContent = `${who} not run yet. Press "Run this design" ${comparing ? 'before you measure' : 'to see them'}.`;
+  $('measure').disabled = waiting.length > 0;
+}
+
 function openEditor(open) {
   $('editor').hidden = !open;
   $('change').setAttribute('aria-expanded', String(open));
   document.body.classList.toggle('editing', open);
+  if (open) $('editor-title').focus();
 }
 
 function edit(name) {
@@ -170,6 +180,7 @@ function compare(on) {
   for (const id of ['side-a', 'caption-b', 'which', 'compare-live', 'measure-box']) $(id).hidden = !on;
   for (const id of ['single-waits', 'on-the-road']) $(id).hidden = on;
   edit('b');
+  showPending();
   showDesigns();
   if (on) restart();                         // both sides start at the same moment
   else showPanel();
@@ -186,7 +197,9 @@ function measure() {
   const { pairs, window } = EFFORT[$('effort').value];
   $('result').hidden = true;
   $('ready').hidden = true;
+  $('verdict').textContent = '';
   $('measuring').hidden = false;
+  $('measure-stop').focus();
   $('progress').value = 0;
   $('time-left').textContent = '';
   measuringFrom = performance.now();
@@ -216,13 +229,15 @@ function measureOn(spent) {
 
 function showResult() {
   const result = comparison.results();
-  $('verdict').textContent = verdictText(result, comparison.pairs);
   $('result-rows').replaceChildren(...resultRows(result, real.arms).map((r) => make('tr', {},
     make('th', { scope: 'row', textContent: r.name }), make('td', { textContent: r.a }), make('td', { textContent: r.b }),
     make('td', { textContent: r.difference, className: r.clear ? '' : 'unclear' }))));
   $('how').textContent = howText(result, { pairs: comparison.pairs, seed: comparison.seed, traffic: traffic(), minutes: MOST_EXTRA / 60 });
+  const text = verdictText(result, comparison.pairs), watching = document.activeElement === $('measure-stop');
   stopMeasuring();
+  $('verdict').textContent = text;
   $('result').hidden = false;
+  if (watching) $('verdict').focus();
 }
 
 /** Also takes away a result that no longer belongs to what is on the page. */
@@ -230,6 +245,7 @@ function stopMeasuring() {
   team?.stop();
   team = null;
   comparison = null;
+  $('verdict').textContent = '';
   $('result').hidden = true;
   $('ready').hidden = false;
   $('measuring').hidden = true;
@@ -239,7 +255,7 @@ function showTraffic() {
   $('traffic-value').textContent = `${traffic()}%`;
   let total = 0;
   for (const byType of Object.values(real.demand)) for (const n of Object.values(byType)) total += n;
-  $('traffic-note').textContent = `${Math.round(total * traffic() / 100).toLocaleString('en')} vehicles an hour. 100% is the published count.`;
+  $('traffic-note').textContent = `${Math.round(total * traffic() / 100).toLocaleString('en')} vehicles an hour. 100% is the published count, which the model cannot carry: it starts at ${real.traffic}%.`;
 }
 
 /** Puts a ready-made junction on the page, on both sides and unchanged. */
@@ -267,20 +283,21 @@ function connect() {
   editor = new Editor({
     ideas: $('ideas'), steps: $('steps'), lanes: $('lanes'), cycle: $('cycle'), problems: $('problems'),
     addStep: $('add-step'), rightFree: $('right-free'), run: $('run-design'), real: $('real-design'),
+    box: $('editor'), heading: $('editor-title'),
   }, (name, design, draft) => {
     sides[name].design = design;
     sides[name].changes = changes(real, draft);
     stopMeasuring();
     showDesigns();
     restart();
-  });
+  }, showPending);
   for (const name of ['a', 'b']) $(`edit-${name}`).addEventListener('change', () => { if ($(`edit-${name}`).checked) edit(name); });
   $('copy-other').addEventListener('click', () => editor.copy(editor.name === 'a' ? 'b' : 'a'));
   $('change').addEventListener('click', () => openEditor($('editor').hidden));
   $('close-editor').addEventListener('click', () => { openEditor(false); $('change').focus(); });
   $('compare').addEventListener('click', () => compare(!comparing));
   $('measure').addEventListener('click', measure);
-  $('measure-stop').addEventListener('click', stopMeasuring);
+  $('measure-stop').addEventListener('click', () => { stopMeasuring(); $('measure').focus(); });
 
   $('play').addEventListener('click', () => {
     playing = !playing;
@@ -291,6 +308,7 @@ function connect() {
   }
   $('traffic').addEventListener('input', () => {
     showTraffic();
+    showDesigns();
     stopMeasuring();
     for (const { sim } of shown()) sim.demand.setScale(traffic() / 100, sim.time);
     countFrom = sides.b.sim.time;

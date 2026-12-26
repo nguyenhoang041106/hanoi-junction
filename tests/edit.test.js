@@ -152,6 +152,32 @@ test('every lane needs a lane to go on into', () => {
   assert.match(problems(tranThaiTong, right).join(), /lane 1.*right.*only 2 lanes leave.*Thành Thái/);
 });
 
+test('a lane that has nowhere to go says that lanes line up from the middle of the road', () => {
+  const d = draftOf(tranThaiTong);
+  removeLane(d, 'B', 'out');
+  assert.match(problems(tranThaiTong, d).join(), /counted from the middle/);
+});
+
+test('every change that is made is told', () => {
+  const d = start();
+  setRightFree(d, false);
+  const under = changes(tranThaiTong, d);
+  d.steps[0].go.push('A.right');                                // right turns also go in step 1
+  assert.notDeepEqual(changes(tranThaiTong, d), under);
+  const e = start();
+  toggleArrow(e, 'A', 0, 'left');
+  toggleArrow(e, 'A', 0, 'through');
+  const one = changes(tranThaiTong, e);
+  toggleArrow(e, 'A', 1, 'right');
+  toggleArrow(e, 'A', 1, 'through');
+  toggleArrow(e, 'A', 2, 'through');
+  assert.notDeepEqual(changes(tranThaiTong, e), one);
+  const f = start();
+  f.steps = [{ green: 45, go: ['A.left', 'B.left', 'A.through', 'B.through'] }];
+  for (const arm of ['C', 'D']) f.arms[arm].lanes = [['right'], ['right']];
+  assert.match(changes(tranThaiTong, f).join(), /: 1 step in/);
+});
+
 test('changes are told in words', () => {
   const d = start();
   assert.deepEqual(changes(tranThaiTong, d), []);

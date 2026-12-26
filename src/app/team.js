@@ -2,7 +2,7 @@
 // calculated at the same time. The runs do not depend on each other, so the
 // figures are the same as when one processor does them one after the other.
 
-const PATIENCE = 10000;       // milliseconds without any answer before the page does the work itself
+const PATIENCE = 10000;       // milliseconds a worker may stay silent before the page does the work itself
 
 export class Team {
   /**
@@ -14,7 +14,9 @@ export class Team {
     this.waiting = comparison.open();
     this.members = [];
     this.failed = false;
-    this.answered = false;
+    this.resting = new Set();                  // workers for which nothing is left
+    this.heard = new Map();                    // when each worker last answered, on the clock of check()
+    this.now = 0;
     this.onprogress = () => {};
     this.onend = () => {};
     try {
@@ -31,12 +33,13 @@ export class Team {
 
   next(worker) {
     const index = this.waiting.shift();
-    if (index !== undefined) worker.postMessage({ index, ...this.comparison.job(index) });
+    if (index === undefined) this.resting.add(worker);
+    else worker.postMessage({ index, ...this.comparison.job(index) });
   }
 
   hear(worker, { index, progress, outcome }) {
     if (!this.members.includes(worker)) return;            // a last word from a worker that was stopped
-    this.answered = true;
+    this.heard.set(worker, this.now);
     if (!outcome) this.comparison.note(index, progress);
     else {
       this.comparison.take(index, outcome);
@@ -46,9 +49,12 @@ export class Team {
     if (this.comparison.done) this.stop(true);
   }
 
-  /** Gives up when no worker has answered after a while. */
+  /** Gives up when a worker with something to do has not answered for a while. */
   check(milliseconds) {
-    if (!this.answered && milliseconds > PATIENCE) this.fail();
+    // After a pause, as when the browser rests a hidden page, everyone gets new time to answer.
+    if (milliseconds - this.now > PATIENCE / 2) for (const worker of this.members) this.heard.set(worker, milliseconds);
+    this.now = milliseconds;
+    if (this.members.some((worker) => !this.resting.has(worker) && milliseconds - (this.heard.get(worker) ?? 0) > PATIENCE)) this.fail();
   }
 
   /** What is finished stays; the comparison itself can do the rest. */

@@ -3,7 +3,8 @@
 
 /** A generator of numbers in [0, 1) that depends only on the seed and name. */
 export function randomStream(seed, name) {
-  let h = 2166136261 ^ seed;
+  // Mixed before the name comes in: otherwise seed 1 with one name equals seed 2 with another.
+  let h = Math.imul(2166136261 ^ seed, 16777619);
   for (const ch of name) h = Math.imul(h ^ ch.codePointAt(0), 16777619);
   let a = h >>> 0;
   return function next() {            // mulberry32

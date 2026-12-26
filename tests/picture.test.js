@@ -96,3 +96,28 @@ test('the page switches between day and night', async () => {
   assert.equal(brightness(canvas(), 400, 300, 280), day);
   assert.deepEqual(page.errors, []);
 });
+
+test('a map that is moved looks the same as one that starts there, also beyond the edge', () => {
+  const sim = new Simulation(junctions[0], { seed: 1, scale: 0.3 });
+  const canvas = createCanvas(600, 400), moved = new Painter(sim.junction, makeCanvas), still = new Painter(sim.junction, makeCanvas);
+  const at = (x) => ({ x, y: 150, scale: 1.4 });
+  for (const x of [0, 80, moved.scene.reach]) { moved.camera = at(x); moved.draw(canvas.getContext('2d'), 600, 400, sim, 1); }
+  const fresh = createCanvas(600, 400);
+  still.camera = at(moved.scene.reach);
+  still.draw(fresh.getContext('2d'), 600, 400, sim, 1);
+  assert.deepEqual(canvas.toBuffer('image/png'), fresh.toBuffer('image/png'));
+  const { data } = canvas.getContext('2d').getImageData(0, 0, 600, 400);
+  for (let i = 3; i < data.length; i += 4) assert.equal(data[i], 255);
+});
+
+test('a light that never changes shows no seconds', () => {
+  const free = junctions[0].signal.free ?? [];
+  const signal = { yellow: 0, allRed: 0, free, phases: [{ green: 60, movements: ['A.through', 'C.through'] }] };
+  const sim = new Simulation({ ...junctions[0], signal }, { seed: 1, scale: 0.3 });
+  const painter = new Painter(sim.junction, makeCanvas), canvas = createCanvas(900, 700), ctx = canvas.getContext('2d');
+  const written = [], fillText = ctx.fillText.bind(ctx);
+  ctx.fillText = (text, ...rest) => { written.push(text); fillText(text, ...rest); };
+  painter.draw(ctx, 900, 700, sim, 1);
+  assert.ok(written.length > 0);
+  assert.deepEqual(written.filter((t) => /^\d+$/.test(t)), []);
+});

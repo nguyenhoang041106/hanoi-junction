@@ -22,12 +22,12 @@ const MOST_HELD = 12;           // seconds one who made room waits for the other
 export const TURN_BACK = { distance: 250, time: 10 };
 
 export class Simulation {
-  constructor(design, { seed = 1, scale = 1, dt = 0.1 } = {}) {
+  constructor(design, { seed = 1, scale = 1, dt = 0.1, random } = {}) {
     this.design = design;
     this.dt = dt;
     this.junction = buildJunction(design);
     this.signal = new SignalProgram(design.signal);
-    this.demand = new Demand(design.demand, { seed, scale });
+    this.demand = new Demand(design.demand, { seed, scale, random });
     this.steps = 0;
     this.time = 0;
     this.vehicles = [];
@@ -130,7 +130,8 @@ export class Simulation {
     // Arrive no faster than allows a normal stop behind whatever is ahead.
     best.v = Math.min(best.desiredSpeed, Math.sqrt(2 * p.brake * 0.6 * Math.max(0, bestGap - p.standGap)));
     const direct = this.junction.banned[best.wanted];
-    best.freeTime = a.freeTime ?? this.freeTime(direct ? { ...best, movement: direct } : best);
+    // The offsets of the two ways are measured from different lines.
+    best.freeTime = a.freeTime ?? this.freeTime(direct ? { ...best, movement: direct, d: best.d + direct.inHi - movement.inHi } : best);
     return best;
   }
 
@@ -474,7 +475,7 @@ export class Simulation {
     if (v.backing === 0) {
       // A car, or a rider beside a long vehicle, goes on until it is out of the other's way.
       const other = v.lettingOut;
-      if (other && this.inTheWay(other, v)) v.backing = this.dt;
+      if (other && (this.inTheWay(other, v) || (other.pinnedBy === v && other.nextA > 0))) v.backing = this.dt;
       else if (other && other.s < other.movement.exitS && this.inTheWay(v, other) && v.held < MOST_HELD) {
         // Out of the way: stand still until the other has gone past.
         v.held += this.dt;

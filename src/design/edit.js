@@ -74,13 +74,21 @@ export function problems(base, draft) {
     // Lanes line up from the median, except that right turns keep to the kerb.
     const kerb = draft.arms[arm].lanes.length - 1, room = draft.arms[to].lanesOut;
     const lost = lanes.find((i) => (turn === 'right' ? kerb - i : i) >= room);
-    if (lost !== undefined) out.push(`${street(arm)}: lane ${lost + 1} goes ${WORDS[turn]}, but only ${room} ${room === 1 ? 'lane leaves' : 'lanes leave'} along ${street(to)}.`);
+    if (lost !== undefined) out.push(`${street(arm)}: lane ${lost + 1} goes ${WORDS[turn]}, but only ${room} ${room === 1 ? 'lane leaves' : 'lanes leave'} along ${street(to)}, counted from ${turn === 'right' ? 'the kerb' : 'the middle of the road'}.`);
     if (lit(draft, m) && !draft.steps.some((s) => s.go.includes(m))) out.push(`${street(arm)}: traffic going ${WORDS[turn]} gets no green.`);
   }
   for (const [m, banned] of Object.entries(junction.banned)) {
     if (!wayRound(junction, m)) out.push(`${street(banned.from)}: no way left to reach ${street(banned.to)}.`);
   }
   return out;
+}
+
+/** The lanes after a ban when nothing else is changed: a lane left without an arrow takes the nearest one beside it. */
+function withoutTurns(lanes, banned) {
+  const left = lanes.map((lane) => inOrder(lane).filter((t) => !banned.includes(t)));
+  for (let i = left.length - 2; i >= 0; i--) if (!left[i].length && left[i + 1].length) left[i] = [left[i + 1][0]];
+  for (let i = 1; i < left.length; i++) if (!left[i].length && left[i - 1].length) left[i] = [left[i - 1].at(-1)];
+  return left;
 }
 
 /** How the draft differs from the starting design, one line for each change. */
@@ -92,15 +100,18 @@ export function changes(base, draft) {
     const none = TURNS.filter((t) => allowed(from, `${id}.${t}`) && !allowed(draft, `${id}.${t}`));
     for (const t of none) out.push(`${street}: ${t === 'through' ? 'nobody goes straight on' : `no ${t} turn`}.`);
     if (arm.lanes.length !== was.lanes.length) out.push(`${street}: ${arm.lanes.length} lanes in instead of ${was.lanes.length}.`);
-    else if (!none.length && JSON.stringify(arm.lanes.map(inOrder)) !== JSON.stringify(was.lanes.map(inOrder))) out.push(`${street}: other arrows on the lanes.`);
+    else if (JSON.stringify(arm.lanes.map(inOrder)) !== JSON.stringify(withoutTurns(was.lanes, none))) out.push(`${street}: other arrows on the lanes.`);
     if (arm.lanesOut !== was.lanesOut) out.push(`${street}: ${arm.lanesOut} lanes out instead of ${was.lanesOut}.`);
   }
   if (draft.rightFree !== from.rightFree) out.push(draft.rightFree ? 'Right turns go at any time.' : 'Right turns follow the lights.');
-  const plan = (d) => activeSteps(d).map((s) => s.go.filter((m) => lit(draft, m) && !m.endsWith('.right')).sort().join());
-  const steps = activeSteps(draft), before = activeSteps({ ...from, arms: draft.arms });
-  if (plan(draft).join('|') === plan({ ...from, arms: draft.arms }).join('|')) {
+  // Banned turns and right turns under the lights are told already, so the lights are compared after them.
+  const same = { ...from, arms: draft.arms };
+  if (draft.rightFree !== from.rightFree) setRightFree(same, draft.rightFree);
+  const plan = (d) => activeSteps(d).map((s) => s.go.filter((m) => lit(d, m)).sort().join()).join('|');
+  const steps = activeSteps(draft), before = activeSteps(same);
+  if (plan(draft) === plan(same)) {
     steps.forEach((s, i) => { if (s.green !== before[i].green) out.push(`Step ${draft.steps.indexOf(s) + 1}: green ${s.green} s instead of ${before[i].green} s.`); });
-  } else out.push(`Lights: ${steps.length} steps in another order or grouping, cycle ${cycleOf(base, draft)} s.`);
+  } else out.push(`Lights: ${steps.length} ${steps.length === 1 ? 'step' : 'steps'} in another order or grouping, cycle ${cycleOf(base, draft)} s.`);
   return out;
 }
 
@@ -113,9 +124,7 @@ export function toggleArrow(draft, arm, lane, turn) {
 export function banTurns(draft, movements) {
   for (const movement of movements) {
     const [arm, turn] = movement.split('.');
-    const lanes = draft.arms[arm].lanes = draft.arms[arm].lanes.map((lane) => lane.filter((t) => t !== turn));
-    for (let i = lanes.length - 2; i >= 0; i--) if (!lanes[i].length && lanes[i + 1].length) lanes[i] = [lanes[i + 1][0]];
-    for (let i = 1; i < lanes.length; i++) if (!lanes[i].length && lanes[i - 1].length) lanes[i] = [lanes[i - 1].at(-1)];
+    draft.arms[arm].lanes = withoutTurns(draft.arms[arm].lanes, [turn]);
   }
 }
 

@@ -33,20 +33,25 @@ function arrow(turn, degrees = 0) {
   return picture;
 }
 
+/** The draft as text. The order in which arrows were switched on does not matter. */
+const written = (draft) => JSON.stringify({ ...draft, steps: draft.steps.map((s) => ({ ...s, go: [...s.go].sort() })) });
 /** The draft on the controls of one side, and the one that runs. */
-export const fresh = (base) => ({ draft: draftOf(base), applied: JSON.stringify(draftOf(base)) });
+export const fresh = (base) => ({ draft: draftOf(base), applied: written(draftOf(base)) });
 
 export class Editor {
   /**
    * @param run called with the name of the side, the finished design and its draft
+   * @param drafted called when a draft has changed
    */
-  constructor(elements, run) {
+  constructor(elements, run, drafted) {
     this.el = elements;
     this.run = run;
+    this.drafted = drafted;
     this.el.addStep.addEventListener('click', () => this.edit(() => addStep(this.draft)));
     this.el.rightFree.addEventListener('change', () => this.edit(() => setRightFree(this.draft, this.el.rightFree.checked)));
     this.el.run.addEventListener('click', () => this.apply());
     this.el.real.addEventListener('click', () => { this.plans[this.name].draft = draftOf(this.base); this.apply(); });
+    this.el.box.addEventListener('focusin', () => { this.place = this.controls().indexOf(document.activeElement); });
   }
 
   /**
@@ -72,6 +77,12 @@ export class Editor {
     return this.plans[this.name].draft;
   }
 
+  /** Whether that draft has changes that do not run yet. */
+  pending(name) {
+    const { draft, applied } = this.plans[name];
+    return written(draft) !== applied;
+  }
+
   /** Puts the draft of that name on the controls. */
   open(name) {
     this.name = name;
@@ -90,27 +101,47 @@ export class Editor {
   }
 
   apply() {
-    this.plans[this.name].applied = JSON.stringify(this.draft);
+    this.plans[this.name].applied = written(this.draft);
     this.show();
     this.run(this.name, buildDesign(this.base, this.draft), this.draft);
   }
 
   show() {
-    const key = document.activeElement?.dataset?.key;
-    const { draft, el } = this;
+    const { draft, el } = this, used = document.activeElement, key = used?.dataset?.key, place = this.place;
+    const inside = el.box.contains(used);
     el.steps.replaceChildren(...draft.steps.map((s, i) => this.step(s, i)));
     el.lanes.replaceChildren(...Object.keys(draft.arms).map((id) => this.road(id)));
-    el.cycle.textContent = `The whole round takes ${cycleOf(this.base, draft)} s, with ${this.base.signal.yellow} s yellow and ${this.base.signal.allRed} s all red after each step.`;
     el.addStep.disabled = draft.steps.length >= MOST_STEPS;
     el.rightFree.checked = draft.rightFree;
-    const wrong = problems(this.base, draft);
-    el.problems.replaceChildren(...wrong.map((text) => make('li', { textContent: text })));
-    el.run.disabled = wrong.length > 0 || JSON.stringify(draft) === this.plans[this.name].applied;
-    if (key) this.find(key)?.focus();
+    this.judge();
+    if (inside) this.keepFocus(key, place, used);
   }
 
-  find(key) {
-    return [...el(this.el.steps), ...el(this.el.lanes)].find((e) => e.dataset.key === key);
+  /** What follows from the draft: the length of the round, what is wrong, and whether it can run. */
+  judge() {
+    const { draft, el } = this, cycle = cycleOf(this.base, draft);
+    el.cycle.textContent = `The whole round takes ${Number.isNaN(cycle) ? '–' : cycle} s, with ${this.base.signal.yellow} s yellow and ${this.base.signal.allRed} s all red after each step.`;
+    const wrong = problems(this.base, draft);
+    el.problems.replaceChildren(...wrong.map((text) => make('li', { textContent: text })));
+    el.run.disabled = wrong.length > 0 || !this.pending(this.name);
+    this.drafted();
+  }
+
+  controls() {
+    return [...this.el.box.querySelectorAll('button, input')];
+  }
+
+  /** The keyboard stays on the control that was used, or goes to one beside it when that is gone or off. */
+  keepFocus(key, place, used) {
+    const all = this.controls();
+    const same = key ? all.find((e) => e.dataset.key === key) : used;
+    if (same && !same.disabled) { same.focus({ preventScroll: true }); return; }
+    if (!key) { this.el.heading.focus({ preventScroll: true }); return; }
+    const at = same ? all.indexOf(same) : Math.min(place, all.length) - 1;
+    for (let far = same ? 1 : 0; far < all.length; far++) {
+      const near = [all[at - far], all[at + far]].find((e) => e && !e.disabled && e.dataset.key);
+      if (near) { near.focus({ preventScroll: true }); return; }
+    }
   }
 
   button(key, label, text, press, props = {}) {
@@ -145,7 +176,8 @@ export class Editor {
     }
     const green = make('input', { type: 'number', min: GREEN.least, max: GREEN.most, step: 1, value: s.green });
     green.dataset.key = `green-${i}`;
-    green.addEventListener('change', () => this.edit(() => { s.green = green.value === '' ? NaN : Number(green.value); }));
+    // The controls stay as they are while someone types.
+    green.addEventListener('input', () => { s.green = green.value === '' ? NaN : Number(green.value); this.judge(); });
     const side = make('div', { className: 'side' },
       make('strong', { textContent: `Step ${i + 1}` }),
       make('label', {}, 'Green ', green, ' s'),
@@ -171,5 +203,3 @@ export class Editor {
     return make('div', { className: 'road' }, make('h4', { textContent: street }), lanes, count('in', arm.lanes.length), count('out', arm.lanesOut));
   }
 }
-
-const el = (box) => box.querySelectorAll('[data-key]');

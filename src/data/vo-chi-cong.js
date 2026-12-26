@@ -19,7 +19,7 @@ export const voChiCong = {
     '3 s yellow and 1 s all red, which makes the round 166 s instead of 162 s.',
     'Nobody turns back at the junction itself. The study counted 1,088 such vehicles an hour, which are left out.',
   ],
-  traffic: 25,
+  traffic: 20,
   ideas: [
     { name: 'No left from Võ Chí Công', ban: ['A.left', 'C.left'] },
     { name: 'No left from Xuân La', ban: ['B.left', 'D.left'] },

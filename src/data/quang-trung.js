@@ -18,7 +18,7 @@ export const quangTrung = {
     'The left turn from Văn Khê goes with the straight traffic of the side roads. In the study it goes beside traffic that crosses it.',
     '3 s yellow and 1 s all red, which makes the round 142 s instead of 143 s.',
   ],
-  traffic: 50,
+  traffic: 40,
   ideas: [
     { name: 'No left from Quang Trung (south) and Lê Trọng Tấn', ban: ['A.left', 'C.left'] },
     { name: 'No left from Quang Trung', ban: ['A.left', 'B.left'] },

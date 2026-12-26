@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { Simulation, TURN_BACK } from '../src/sim/simulation.js';
 import { buildJunction, wayRound } from '../src/sim/junction.js';
 import { waitingTimes } from '../src/sim/waiting.js';
+import { junctions } from '../src/data/junctions.js';
+import { draftOf, buildDesign, banTurns, problems } from '../src/design/edit.js';
 import { tranThaiTong } from '../src/data/tran-thai-tong.js';
 import { alwaysGreen, overlappingPairs, runFor } from './helpers.js';
 
@@ -72,3 +74,25 @@ test('everyone who wanted the banned turn is counted once, on the road they came
   for (const m of Object.keys(demand)) assert.equal(count(sim, m), count(before, m), m);
   assert.equal(waitingTimes(sim).roads.A.count, count(sim, 'A.left') + count(sim, 'A.through'));
 });
+
+for (const base of junctions) {
+  test(`${base.name}: a banned right turn from any road runs, and its drivers wait longer by about the detour`, () => {
+    for (const arm of Object.keys(base.arms)) {
+      const key = `${arm}.right`, draft = draftOf(base);
+      banTurns(draft, [key]);
+      if (problems(base, draft).length) continue;
+      const demand = { [key]: { motorbike: 60, car: 60 } };
+      const sim = new Simulation({ ...buildDesign(base, draft), demand }, { seed: 2 });
+      const direct = sim.junction.banned[key].path;
+      runFor(sim, 700);
+      assert.ok(sim.finished.length > 3, key);
+      for (const f of sim.finished) {
+        assert.equal(f.movement, key);
+        const free = f.left - f.arrival - f.delay;
+        const atLeast = (direct.length - 20) / f.desiredSpeed;
+        assert.ok(free > atLeast && free < atLeast + 14, `${key} ${f.type}: ${free.toFixed(1)} s on an empty road, ${atLeast.toFixed(1)} s without slowing down`);
+        assert.ok(f.delay > 2 * TURN_BACK.distance / f.desiredSpeed * 0.8, `${key}: ${f.delay}`);
+      }
+    }
+  });
+}

@@ -73,8 +73,27 @@ test('when a worker breaks down half way, nothing is lost or counted twice', asy
 test('workers that never answer are given up', () => {
   const c = new Comparison(designs, options);
   const team = new Team(c, () => ({ postMessage() {}, terminate() {} }), 2);
-  team.check(1000);
+  for (let t = 0; t <= 9000; t += 1000) team.check(t);
   assert.equal(team.failed, false);
-  team.check(12000);
+  for (let t = 10000; t <= 12000; t += 1000) team.check(t);
   assert.equal(team.failed, true);
+});
+
+test('one worker that falls silent is given up too, even when another has answered', () => {
+  const c = new Comparison(designs, options);
+  const made = [];
+  const team = new Team(c, () => { const w = { postMessage() {}, terminate() {} }; made.push(w); return w; }, 2);
+  for (let t = 1000; t <= 9000; t += 1000) { made[0].onmessage({ data: { index: 0, progress: t / 20000 } }); team.check(t); }
+  assert.equal(team.failed, false);
+  made[0].onmessage({ data: { index: 0, progress: 0.6 } });
+  for (let t = 10000; t <= 12000; t += 1000) team.check(t);
+  assert.equal(team.failed, true);
+});
+
+test('workers get new time to answer after the browser has let the page sleep', () => {
+  const c = new Comparison(designs, options);
+  const team = new Team(c, () => ({ postMessage() {}, terminate() {} }), 2);
+  team.check(1000);
+  team.check(300000);
+  assert.equal(team.failed, false);
 });

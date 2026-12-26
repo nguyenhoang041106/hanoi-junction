@@ -5,7 +5,7 @@
 import { randomStream } from '../sim/rng.js';
 import { drawParked } from './vehicle-art.js';
 
-const COLOUR = {
+export const COLOUR = {
   ground: '#c9c4b4', pavement: '#ddd6c6', kerb: '#f2ecdd', road: '#54585c', roadEdge: '#4b4f53',
   line: '#eeeae0', yellow: '#e3b23c', planting: '#7d9a63', plantingDark: '#648050',
   roofs: ['#b4634a', '#a6533d', '#c17a57', '#8f9a9b', '#a9aca6', '#6d8ea3', '#7f9f8c', '#cfc3aa', '#bdb49f', '#d9cfb8'],

@@ -9,12 +9,12 @@ import { VEHICLE_TYPES } from './vehicles.js';
  * run with the same seed meet exactly the same traffic.
  */
 export class Demand {
-  constructor(counts, { seed, scale = 1 }) {
+  constructor(counts, { seed, scale = 1, random = randomStream }) {
     this.streams = [];
     this.nextId = 1;
     for (const [movement, byType] of Object.entries(counts)) {
       for (const [type, perHour] of Object.entries(byType)) {
-        const stream = { movement, type, perHour, random: randomStream(seed, `${movement}/${type}`), unit: 0, next: 0 };
+        const stream = { movement, type, perHour, random: random(seed, `${movement}/${type}`), unit: 0, next: 0 };
         // `unit` is the arrival time at a rate of one an hour, so the order of
         // arrivals stays the same when the amount of traffic is changed.
         this.streams.push(stream);

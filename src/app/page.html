@@ -11,7 +11,7 @@
 <body>
 <aside id="editor" hidden aria-label="Change the junction">
   <header>
-    <h2>Change the junction</h2>
+    <h2 id="editor-title" tabindex="-1">Change the junction</h2>
     <button id="close-editor" type="button" class="link">Close</button>
   </header>
   <div id="which" hidden>
@@ -25,6 +25,7 @@
 
   <section aria-label="Ready-made changes">
     <h3>Ready-made changes</h3>
+    <p class="note">Each one starts from the real junction and replaces your changes.</p>
     <div id="ideas"></div>
   </section>
 
@@ -50,11 +51,11 @@
 </aside>
 <main id="views">
   <figure id="side-a" hidden>
-    <canvas id="view-a" tabindex="0" aria-label="Design A seen from above. Drag to move, scroll to zoom."></canvas>
+    <canvas id="view-a" tabindex="0" aria-label="Design A seen from above. Drag or use the arrow keys to move, scroll or press + and − to zoom." role="img"></canvas>
     <figcaption id="caption-a"></figcaption>
   </figure>
   <figure id="side-b">
-    <canvas id="view" tabindex="0" aria-label="The junction seen from above. Drag to move, scroll to zoom."></canvas>
+    <canvas id="view" tabindex="0" aria-label="The junction seen from above. Drag or use the arrow keys to move, scroll or press + and − to zoom." role="img"></canvas>
     <figcaption id="caption-b" hidden></figcaption>
   </figure>
 </main>
@@ -66,12 +67,13 @@
     <details><summary>What is assumed here</summary><ul id="assumed"></ul></details>
     <label class="row" for="junction">Junction <select id="junction"></select></label>
     <div id="running"></div>
+    <p id="pending" class="warning" hidden></p>
     <button id="change" type="button" aria-expanded="false" aria-controls="editor">Change the junction</button>
     <button id="compare" type="button" class="quiet" aria-pressed="false">Compare two designs</button>
   </header>
 
   <section class="run" aria-label="Running">
-    <output id="clock">0:00</output>
+    <span id="clock" class="figure">0:00</span>
     <button id="play" type="button">Pause</button>
     <fieldset class="speeds">
       <legend>Speed</legend>
@@ -91,13 +93,13 @@
 
   <section id="compare-live" aria-label="Average wait in both designs" hidden>
     <h2>Average wait so far</h2>
-    <div class="pair"><div>A <output id="all-a">–</output></div><div>B <output id="all-b">–</output></div></div>
+    <div class="pair"><div>A <span id="all-a" class="figure">–</span></div><div>B <span id="all-b" class="figure">–</span></div></div>
     <table id="waits-two">
       <thead><tr><th scope="col">Coming from</th><th scope="col">Wait A</th><th scope="col">Wait B</th><th scope="col">Queue A</th><th scope="col">Queue B</th></tr></thead>
       <tbody></tbody>
     </table>
     <p id="overloaded-two" class="warning" hidden></p>
-    <p class="note">Both sides get the same vehicles at the same moments. This is a single run, and vehicles still waiting are not in the averages yet. For a fair answer, measure.</p>
+    <p class="note">Calculated by the model, not measured on the street. Both sides get the same vehicles at the same moments. This is a single run, and vehicles still waiting are not in the averages yet. For a fair answer, measure.</p>
   </section>
 
   <section id="measure-box" aria-label="Measure both designs" hidden>
@@ -116,8 +118,8 @@
       <p class="note" id="measuring-note"></p>
       <button id="measure-stop" type="button" class="quiet">Stop</button>
     </div>
+    <p id="verdict" role="status" tabindex="-1"></p>
     <div id="result" hidden>
-      <p id="verdict"></p>
       <table id="result-table">
         <thead><tr><th scope="col">Wait in seconds</th><th scope="col">A</th><th scope="col">B</th><th scope="col">B − A</th></tr></thead>
         <tbody id="result-rows"></tbody>
@@ -128,8 +130,8 @@
 
   <section id="single-waits" aria-label="Average wait">
     <h2>Average wait</h2>
-    <output id="wait-all">–</output>
-    <p class="note">Extra time compared with an empty road and green lights, for the <span id="counted">0</span> vehicles that arrived after <span id="since"></span> and have left again.</p>
+    <span id="wait-all" class="figure">–</span>
+    <p class="note">Extra time compared with an empty road and green lights, for the <span id="counted">0</span> vehicles that arrived after <span id="since"></span> and have left again. The model calculates it; it is not measured on the street.</p>
     <table id="waits">
       <thead><tr><th scope="col">Coming from</th><th scope="col">Motor&shy;bikes</th><th scope="col">Cars</th><th scope="col">Queue now</th></tr></thead>
       <tbody></tbody>
@@ -150,7 +152,7 @@
 
   <section aria-label="Traffic">
     <h2>Traffic</h2>
-    <label class="row" for="traffic">Amount <output id="traffic-value"></output></label>
+    <label class="row" for="traffic">Amount <span id="traffic-value" class="figure"></span></label>
     <input type="range" id="traffic" min="10" max="100" step="5">
     <p class="note" id="traffic-note"></p>
     <label class="row" for="seed">Traffic number
@@ -159,7 +161,7 @@
     <button id="restart" type="button">Start again</button>
   </section>
 
-  <footer class="note">Drag to move, scroll to zoom. <button id="home" type="button" class="link">Show the whole junction</button></footer>
+  <footer class="note"><span id="keys">Drag to move, scroll to zoom. On the keyboard: arrow keys, + and −.</span> <button id="home" type="button" class="link">Show the whole junction</button></footer>
 </aside>
 <script type="text/plain" id="worker-code">
 /* WORKER */

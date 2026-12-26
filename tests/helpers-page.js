@@ -50,7 +50,10 @@ export async function openPage({ makeWorker, processors = 4 } = {}) {
 export const click = (page, id) => page.$(id).dispatchEvent(new page.window.MouseEvent('click', { bubbles: true }));
 export const seconds = (text) => { const [m, s] = text.split(':').map(Number); return m * 60 + s; };
 export const greens = (page) => [...page.window.document.querySelectorAll('#steps input[type=number]')];
-export const type = (page, input, value) => { input.value = value; input.dispatchEvent(new page.window.Event('change', { bubbles: true })); };
+export const type = (page, input, value) => {
+  input.value = value;
+  for (const event of ['input', 'change']) input.dispatchEvent(new page.window.Event(event, { bubbles: true }));
+};
 export const press = (page, key) => {
   const button = page.window.document.querySelector(`[data-key="${key}"]`);
   assert.ok(button, `no control ${key}`);

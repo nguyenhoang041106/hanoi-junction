@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Demand } from '../src/sim/demand.js';
+import { randomStream } from '../src/sim/rng.js';
 import { tranThaiTong } from '../src/data/tran-thai-tong.js';
 
 test('the same seed gives the same arrivals, another seed does not', () => {
@@ -35,4 +36,30 @@ test('the amount of traffic can change during a run', () => {
   d.setScale(2, 1000);
   const n = d.upTo(2000).length;
   assert.ok(Math.abs(n - 2000) < 4 * Math.sqrt(2000), `${n} motorbikes`);
+});
+
+test('no two roads of neighbouring traffic numbers share their random numbers', () => {
+  const seen = new Map();
+  for (let seed = 1; seed <= 300; seed++) {
+    for (const road of ['A', 'B', 'C', 'D']) {
+      for (const what of ['left/car', 'through/motorbike', 'right/bus']) {
+        const next = randomStream(seed, `${road}.${what}`), key = [next(), next()].join();
+        assert.ok(!seen.has(key), `${seed} ${road}.${what} is the same as ${seen.get(key)}`);
+        seen.set(key, `${seed} ${road}.${what}`);
+      }
+    }
+  }
+});
+
+test('ten runs with neighbouring numbers scatter as much as chance alone would', () => {
+  // The spread within a group of ten, over many groups, against the Poisson spread.
+  const counts = { 'A.through': { motorbike: 600 }, 'B.through': { motorbike: 600 }, 'C.through': { motorbike: 600 }, 'D.through': { motorbike: 600 } };
+  let within = 0;
+  const groups = 60;
+  for (let g = 0; g < groups; g++) {
+    const n = Array.from({ length: 10 }, (_, i) => new Demand(counts, { seed: 1 + g * 16 + i }).upTo(360).length);
+    const mean = n.reduce((a, b) => a + b) / 10;
+    within += n.reduce((s, x) => s + (x - mean) ** 2, 0) / 9 / groups;
+  }
+  assert.ok(Math.abs(within / 240 - 1) < 0.2, `variance ${within.toFixed(0)} instead of 240`);
 });

@@ -20,7 +20,7 @@ export const tranThaiTong = {
     '3 s yellow and 1 s all red, to fill the published round of 142 s.',
     'The 36 bicycles an hour of the count ride as motorbikes.',
   ],
-  traffic: 35,
+  traffic: 30,
   ideas: [
     { name: 'No left from the side roads', ban: ['C.left', 'D.left'] },
     { name: 'No left from Trần Thái Tông', ban: ['A.left', 'B.left'] },

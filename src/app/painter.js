@@ -1,6 +1,6 @@
 // Puts the scene, the vehicles and the traffic lights on a canvas.
 
-import { Scene, pointOnArm } from './scene.js';
+import { Scene, pointOnArm, COLOUR } from './scene.js';
 import { drawVehicle, drawLamps } from './vehicle-art.js';
 
 const LIGHT = { green: '#35c46a', yellow: '#f2b632', red: '#e5483b' };
@@ -44,6 +44,10 @@ export class Painter {
       // The fixed scene is only drawn again when the view changes.
       if (!this.backdrop || this.backdrop.width !== width || this.backdrop.height !== height) this.backdrop = this.makeCanvas(width, height);
       const b = this.backdrop.getContext('2d');
+      // The scene ends somewhere: beyond it there is plain ground, not the picture before.
+      b.setTransform(1, 0, 0, 1, 0, 0);
+      b.fillStyle = COLOUR.ground;
+      b.fillRect(0, 0, width, height);
       this.place(b, width, height);
       this.scene.draw(b, { x: c.x, y: c.y, halfWidth: width / 2 / c.scale, halfHeight: height / 2 / c.scale, detail: c.scale / pixels });
       this.backdropKey = key;
@@ -155,6 +159,7 @@ export class Painter {
         ctx.fillStyle = LIGHT[g.state];
         ctx.beginPath(); ctx.arc(x, y, size * 0.46, 0, 7); ctx.fill();
         this.arrow(ctx, x, y, size * 0.27, arm.outward + Math.PI + ({ left: Math.PI / 2, right: -Math.PI / 2 }[g.turn] ?? 0));
+        if (g.left === null) return;
         ctx.fillStyle = LIGHT[g.state];
         ctx.font = `600 ${Math.round(size * 0.68)}px ${FONT}`;
         ctx.fillText(String(Math.ceil(g.left)), x, y + size * 0.98);

@@ -9,6 +9,20 @@ import { quangTrung } from '../src/data/quang-trung.js';
 import { voChiCong } from '../src/data/vo-chi-cong.js';
 import { draftOf, buildDesign, toggleArrow, banTurns } from '../src/design/edit.js';
 
+// The jams were found with an earlier way of drawing random numbers, kept here
+// so that each run still meets the traffic that once locked it up.
+function earlierStream(seed, name) {
+  let h = 2166136261 ^ seed;
+  for (const ch of name) h = Math.imul(h ^ ch.codePointAt(0), 16777619);
+  let a = h >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let z = Math.imul(a ^ (a >>> 15), 1 | a);
+    z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z;
+    return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function without(turns) {
   const draft = draftOf(tranThaiTong);
   for (const [arm, turn] of turns) toggleArrow(draft, arm, 0, turn);
@@ -46,9 +60,10 @@ for (const [name, design, seed, end, scale = 0.35] of [
   ['a car nose to nose with a bus that turns left', ownLanes, 506, 1100, 0.3],
   ['a rider who leans against the car behind the bus', quangTrung, 1, 400, 0.7],
   ['a rider between the kerb and a bus that turns right', noLeftFromXuanLa, 3, 940, 0.25],
+  ['a rider beside the tail of a bus that turns right', noLeftFromSide, 42, 680, 0.7],
 ]) {
   test(`${name}: they make room`, () => {
-    const sim = new Simulation(design, { seed, scale });
+    const sim = new Simulation(design, { seed, scale, random: earlierStream });
     while (sim.time < end) {
       sim.step();
       if (sim.steps % 50) continue;
