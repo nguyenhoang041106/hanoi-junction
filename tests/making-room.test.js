@@ -95,6 +95,19 @@ const shorterGreens = (() => {
   return buildDesign(tranThaiTong, draft);
 })();
 
+const extraRightLanes = (() => {
+  const draft = draftOf(tranThaiTong);
+  Object.assign(draft.arms.A, { lanes: [['left'], ['through', 'right']], lanesOut: 3 });
+  Object.assign(draft.arms.B, { lanes: [['left'], ['through'], ['through', 'right'], ['right']], lanesOut: 3 });
+  for (const arm of ['C', 'D']) draft.arms[arm].lanes = [['left', 'through'], ['through', 'right'], ['right']];
+  draft.steps = [
+    { green: 44, go: ['C.left', 'C.through', 'D.left', 'D.through'] },
+    { green: 22, go: ['A.left', 'B.left'] },
+    { green: 15, go: ['A.through', 'B.through'] },
+  ];
+  return buildDesign(tranThaiTong, draft);
+})();
+
 for (const [name, design, seed, end, scale = 0.35, random = earlierStream] of [
   ['a rider beside a turning bus', noLeftFromSide, 4, 470],
   ['a row of riders beside a turning bus', noLeftFromSide, 8, 1030],
@@ -107,6 +120,7 @@ for (const [name, design, seed, end, scale = 0.35, random = earlierStream] of [
   ['a car and a bus that turn right side by side', rightTurnLanes, 129, 400, 0.28],
   ['a rider beside a bus, with a car behind', onlyRight, 141, 220, 0.28],
   ['a rider between the kerb and the front corner of a car', shorterGreens, 8, 560, 0.3, randomStream],
+  ['a truck that turns right with riders at its tail', extraRightLanes, 252, 890, 0.3, randomStream],
 ]) {
   test(`${name}: they make room`, () => {
     const sim = new Simulation(design, { seed, scale, random });

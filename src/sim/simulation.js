@@ -536,7 +536,7 @@ export class Simulation {
   isPinned(v) {
     const j = v.pinnedBy;
     if (!j || v.nextA <= 0 || (j.movement.from === v.movement.from && v.stuck < 10)) return false;
-    return (v.length - j.length || v.id - j.id) < 0 || (j.nextA < 0 && v.stuck > 10) || (j.pinnedBy === v && v.stuck > 20);
+    return (v.length - j.length || v.id - j.id) < 0 || (j.nextA < 0 && v.stuck > 10) || (j.pinnedBy === v && v.length < LONG && v.stuck > 20);
   }
 
   /** Someone from another road who stands right in front of v, which has to make room; drivers wait longer than riders before they do. */
