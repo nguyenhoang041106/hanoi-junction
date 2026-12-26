@@ -59,6 +59,10 @@ export function sideRoom(p, speed) {
  */
 export function viewOf(i, j, out) {
   i.movement.path.project(j.x, j.y, projected);
+  return viewFrom(i, j, out);
+}
+
+function viewFrom(i, j, out) {
   const turn = j.heading - projected.heading;
   const c = Math.cos(turn), s = Math.sin(turn);
   const ac = Math.abs(c), as = Math.abs(s);
@@ -85,8 +89,12 @@ export function vehiclesAhead(i, target, neighbours) {
   let worst = 0;
   for (const j of neighbours) {
     if (j === i || (j.x - i.x) * c + (j.y - i.y) * n < -1) continue;
-    viewOf(i, j, view);
-    if (view.s <= i.s) continue;
+    i.movement.path.project(j.x, j.y, projected);
+    if (projected.s <= i.s) continue;
+    // Too far to the side, whichever way it is turned.
+    const widest = (i.width + j.length + j.width) / 2 + Math.max(room, 0.03);
+    if (Math.abs(projected.d - i.d) > widest && Math.abs(projected.d - target) > widest) continue;
+    viewFrom(i, j, view);
     const touch = i.width / 2 + view.halfWidth;
     const near = Math.abs(view.d - i.d) < touch + 0.03 && view.gap < i.v + 1;
     const wanted = Math.abs(view.d - target) < touch + room;
@@ -155,6 +163,8 @@ export function distanceToMeeting(i, j, buffer, look = LOOK) {
   return Infinity;
 }
 
+const wayPoses = [];
+
 const SWEEP = 14;       // metres of a standing vehicle's way that others keep clear
 
 /**
@@ -165,14 +175,22 @@ const SWEEP = 14;       // metres of a standing vehicle's way that others keep c
 export function distanceToWay(i, j, sweep = SWEEP, look = Math.min(12, (i.v * i.v) / i.p.brake + 5)) {
   const dx = i.x - j.x, dy = i.y - j.y;
   if (Math.hypot(dx, dy) > sweep + look + 8) return Infinity;
-  const boxI = poseI, boxJ = poseJ;
+  const boxI = poseI;
   boxI.length = i.length; boxI.width = i.width + 0.2;
-  boxJ.length = j.length; boxJ.width = j.width + 0.2;
   const way = Math.min(sweep, j.movement.exitS + j.length / 2 - j.s);
+  const reach = (i.length + boxI.width + j.length + j.width + 0.2) / 2 + 0.01;
+  let known = 0;
   for (let si = 0; si <= look; si += 0.8) {
     i.movement.path.bodyAt(i.s + si, i.d, i.length, boxI);
     for (let sj = 0; sj <= way; sj += 1) {
-      j.movement.path.bodyAt(j.s + sj, j.d, j.length, boxJ);
+      if (sj === known) {
+        const box = wayPoses[known++] ??= { x: 0, y: 0, heading: 0, length: 0, width: 0 };
+        box.length = j.length; box.width = j.width + 0.2;
+        j.movement.path.bodyAt(j.s + sj, j.d, j.length, box);
+      }
+      const boxJ = wayPoses[sj];
+      const ax = boxJ.x - boxI.x, ay = boxJ.y - boxI.y;
+      if (ax * ax + ay * ay > reach * reach) continue;
       if (meet(boxI, boxJ)) return si === 0 ? Infinity : si;
     }
   }

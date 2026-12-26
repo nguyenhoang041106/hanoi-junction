@@ -534,7 +534,10 @@ export class Simulation {
 
   /** True when the box, a vehicle or a place for one, touches no other vehicle than `self`. */
   fits(box, self = box) {
+    const size = box.length + box.width;
     for (const j of this.grid.near(box.x, box.y, box.length / 2 + 7, this.near)) {
+      const dx = j.x - box.x, dy = j.y - box.y, reach = (size + j.length + j.width) / 2 + 0.01;
+      if (dx * dx + dy * dy > reach * reach) continue;
       if (j !== self && boxesOverlap(box, j)) { self.pinnedBy = j; return false; }
     }
     return true;
