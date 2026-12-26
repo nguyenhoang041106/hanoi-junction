@@ -14,7 +14,7 @@ For whoever continues this project. It was built in six batches.
 ## State after batch 6
 
 - Version 1.0.0. All six batches are done. `npm install`, `npm test` (173 tests, three to four minutes), `npm run build` (writes `hanoi-junction.html`), `node tools/guide.mjs` (writes `dist/guide.html`).
-- The page is tested in jsdom, which operates it but does not lay it out. Version 0.4.0 has been opened in Chromium; the changes since then (workers, night view, ready-made junctions, the fixes after the review) have not been seen in a real browser.
+- The page is tested in jsdom, which operates it but does not lay it out. Version 1.0.0 was also opened in headless Chromium on Linux at 1366x768: night view, the three junctions, the editor, the side-by-side view and a short measurement (about 20 seconds on 4 cores) worked without errors. Not tried in a real browser: Windows, a phone, the thorough measurement, and the ready-made left-turn bans.
 - Starting traffic is what each junction carries with steady waits: 30%, 40% and 20% of the published count. At 35%, 50% and 25% the waits still grew after 50 minutes.
 - Measuring uses web workers made from the text of the page itself (`src/app/team.js`, `src/app/worker.js`), one processor less than the computer has, eight at most. Where workers are refused, break down or stay silent, the page finishes the work alone. The figures are the same either way, and tests compare them.
 
