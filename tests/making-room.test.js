@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { Simulation } from '../src/sim/simulation.js';
 import { tranThaiTong } from '../src/data/tran-thai-tong.js';
 import { quangTrung } from '../src/data/quang-trung.js';
-import { draftOf, buildDesign, toggleArrow } from '../src/design/edit.js';
+import { voChiCong } from '../src/data/vo-chi-cong.js';
+import { draftOf, buildDesign, toggleArrow, banTurns } from '../src/design/edit.js';
 
 function without(turns) {
   const draft = draftOf(tranThaiTong);
@@ -32,12 +33,19 @@ const ownLanes = (() => {
   return buildDesign(tranThaiTong, draft);
 })();
 
+const noLeftFromXuanLa = (() => {
+  const draft = draftOf(voChiCong);
+  banTurns(draft, voChiCong.ideas[1].ban);
+  return buildDesign(voChiCong, draft);
+})();
+
 for (const [name, design, seed, end, scale = 0.35] of [
   ['a rider beside a turning bus', noLeftFromSide, 4, 470],
   ['a row of riders beside a turning bus', noLeftFromSide, 8, 1030],
   ['two riders nose to nose, one with another behind', noLeftFromMain, 8, 980],
   ['a car nose to nose with a bus that turns left', ownLanes, 506, 1100, 0.3],
   ['a rider who leans against the car behind the bus', quangTrung, 1, 400, 0.7],
+  ['a rider between the kerb and a bus that turns right', noLeftFromXuanLa, 3, 940, 0.25],
 ]) {
   test(`${name}: they make room`, () => {
     const sim = new Simulation(design, { seed, scale });

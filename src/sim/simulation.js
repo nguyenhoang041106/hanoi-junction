@@ -487,12 +487,19 @@ export class Simulation {
     const toLeft = v.targetD > v.d + 0.3;
     const beside = (d) => (v.type === 'motorbike' && d < m.highAt(v.s) - half && d > m.lowAt(v.s) + half ? d : v.d);
     const side = beside(v.d + (toLeft ? step : -step));
-    if (!this.tryPose(v, v.s - step, side, v.lean) && !this.tryPose(v, v.s - step, v.d, v.lean)
-      // Leaning against somebody on that side: straighten up and go back along the other side.
-      && !(v.type === 'motorbike' && this.tryPose(v, v.s - step, beside(v.d + (toLeft ? -step : step)), v.lean * 0.9))) {
-      const behind = v.pinnedBy;
+    let back = this.tryPose(v, v.s - step, side, v.lean) || this.tryPose(v, v.s - step, v.d, v.lean);
+    const behind = v.pinnedBy;
+    let beyond = behind;
+    // Leaning against somebody on that side: straighten up and go back along the other side.
+    if (!back && v.type === 'motorbike') {
+      back = this.tryPose(v, v.s - step, beside(v.d + (toLeft ? -step : step)), v.lean * 0.9);
+      beyond = v.pinnedBy;
+    }
+    if (!back) {
       // No room behind either: try again in a while, soon if a rider there makes room.
-      if (side === v.d || !this.tryPose(v, v.s, side, v.lean)) v.backing = this.passesOn(v, behind) ? -0.5 : -2;
+      if (side === v.d || !this.tryPose(v, v.s, side, v.lean)) {
+        v.backing = this.passesOn(v, behind) || this.passesOn(v, beyond) ? -0.5 : -2;
+      }
     } else if (Math.abs(v.targetD - v.d) < 0.3 || v.movement.turn !== 'through') v.targetD = v.d;
     return this.standsStill(v);
   }
