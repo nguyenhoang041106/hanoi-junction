@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Comparison, EFFORT } from '../src/design/compare.js';
 import { draftOf, buildDesign } from '../src/design/edit.js';
 import { tranThaiTong } from '../src/data/tran-thai-tong.js';
+import { TextWorker } from './helpers-worker.js';
 import { openPage, click, seconds, greens, type } from './helpers-page.js';
 
 const text = (page, id) => page.$(id).textContent;
@@ -110,6 +111,63 @@ test('measuring two equal designs says so', async () => {
   click(page, 'compare');
   page.$('effort').value = 'short';
   click(page, 'measure');
+  for (let i = 0; i < 4000 && !page.$('measuring').hidden; i++) page.run(0.5);
+  assert.match(text(page, 'verdict'), /exactly the same/);
+  assert.deepEqual(page.errors, []);
+});
+
+/** Lets real time pass for the workers, and the clock of the page with it. */
+async function untilMeasured(page) {
+  for (let i = 0; i < 900 && !page.$('measuring').hidden; i++) {
+    page.run(0.1);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+test('with workers the map goes on while measuring, and the figures are the same', async () => {
+  const plain = await openPage(), quick = await openPage({ makeWorker: (code) => new TextWorker(code) });
+  for (const page of [plain, quick]) {
+    slide(page, 10);
+    click(page, 'compare');
+    click(page, 'change');
+    type(page, greens(page)[2], '20');
+    click(page, 'run-design');
+    click(page, 'measure');
+  }
+  assert.match(text(quick, 'measuring-note'), /3 processors/);
+  assert.match(text(plain, 'measuring-note'), /The map waits/);
+  const before = seconds(quick.clock());
+  quick.run(2);
+  assert.ok(seconds(quick.clock()) >= before + 1, 'the map stands still');
+  await untilMeasured(quick);
+  assert.equal(TextWorker.alive.size, 0);
+  for (let i = 0; i < 4000 && !plain.$('measuring').hidden; i++) plain.run(0.5);
+  assert.notEqual(text(quick, 'verdict'), '');
+  for (const id of ['verdict', 'result-rows', 'how']) assert.equal(text(quick, id), text(plain, id));
+  assert.deepEqual([...plain.errors, ...quick.errors], []);
+});
+
+test('stopping, or changing something, also stops the workers', async () => {
+  const page = await openPage({ makeWorker: (code) => new TextWorker(code), processors: 2 });
+  click(page, 'compare');
+  click(page, 'measure');
+  assert.equal(TextWorker.alive.size, 1);
+  click(page, 'measure-stop');
+  assert.equal(TextWorker.alive.size, 0);
+  click(page, 'measure');
+  slide(page, 20);
+  assert.equal(TextWorker.alive.size, 0);
+  assert.equal(page.$('measuring').hidden, true);
+});
+
+test('a browser that refuses workers still measures', async () => {
+  const page = await openPage({ makeWorker: () => { throw new Error('SecurityError'); } });
+  slide(page, 10);
+  click(page, 'compare');
+  click(page, 'measure');
+  assert.match(text(page, 'measuring-note'), /The map waits/);
+  page.run(3);
+  assert.match(text(page, 'time-left'), /^About .* left\.$/);
   for (let i = 0; i < 4000 && !page.$('measuring').hidden; i++) page.run(0.5);
   assert.match(text(page, 'verdict'), /exactly the same/);
   assert.deepEqual(page.errors, []);

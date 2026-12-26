@@ -106,7 +106,8 @@
     </div>
     <div id="measuring" hidden>
       <progress id="progress" max="1" value="0"></progress>
-      <p class="note">The map waits while the runs are calculated. A short measurement takes a minute or two, a thorough one three times as long, and more traffic takes longer.</p>
+      <p id="time-left"></p>
+      <p class="note" id="measuring-note"></p>
       <button id="measure-stop" type="button" class="quiet">Stop</button>
     </div>
     <div id="result" hidden>
@@ -154,6 +155,9 @@
 
   <footer class="note">Drag to move, scroll to zoom. <button id="home" type="button" class="link">Show the whole junction</button></footer>
 </aside>
+<script type="text/plain" id="worker-code">
+/* WORKER */
+</script>
 <script>
 /* CODE */
 </script>

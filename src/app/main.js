@@ -7,13 +7,15 @@ import { changes } from '../design/edit.js';
 import { Comparison, EFFORT, MOST_EXTRA } from '../design/compare.js';
 import { Painter } from './painter.js';
 import { Editor, fresh } from './editor.js';
+import { Team } from './team.js';
 import { MapView, pixels } from './map-view.js';
-import { verdictText, resultRows, howText } from './report.js';
+import { verdictText, resultRows, howText, timeLeftText } from './report.js';
 
 const WARM_UP = 90;           // seconds run before the first picture, so the roads are not empty
 const OVERLOADED = 20;        // vehicles queueing beyond the map before the page says so
 const FRAME_BUDGET = 40;      // milliseconds of calculation allowed for one picture
 const PIECE = 400;            // steps of a comparison between two pictures at most
+const MOST_WORKERS = 8;
 
 const $ = (id) => document.getElementById(id);
 const make = (tag, props, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
@@ -23,7 +25,7 @@ const map = new MapView();
 const side = (letter, canvas) => ({ letter, canvas, design: null, changes: [], sim: null, painter: null });
 const sides = { a: side('A', $('view-a')), b: side('B', $('view')) };      // alone on the page, B is simply "the design"
 let real = null;               // the junction as published, from which every change starts
-let comparing = false, comparison = null;
+let comparing = false, comparison = null, team = null, measuringFrom = 0;
 let playing = true, speed = 1, owed = 0, last = performance.now(), panelAt = -1, late = 0, countFrom = 0, editor;
 
 const shown = () => (comparing ? [sides.a, sides.b] : [sides.b]);
@@ -57,7 +59,7 @@ function frame(now) {
   const spent = () => performance.now() - began >= FRAME_BUDGET;
   const views = shown(), { dt } = sides.b.sim;
   if (comparison) measureOn(spent);
-  else if (playing) {
+  if (playing && (!comparison || team)) {
     owed += passed * speed;
     while (owed >= dt && !spent()) { for (const s of views) step(s.sim); owed -= dt; }
     late = owed >= dt ? late + 1 : Math.max(0, late - 1);
@@ -173,19 +175,45 @@ function compare(on) {
   map.home(sides.b.canvas);
 }
 
+/** Starts a worker from the text inside the page, because a page opened from disk may not load a second file. */
+function makeWorker() {
+  makeWorker.url ??= URL.createObjectURL(new Blob([$('worker-code').textContent], { type: 'text/javascript' }));
+  return new Worker(makeWorker.url);
+}
+
 function measure() {
   const { pairs, window } = EFFORT[$('effort').value];
-  comparison = new Comparison([sides.a.design, sides.b.design], { pairs, window, scale: traffic() / 100, seed: seed() });
   $('result').hidden = true;
   $('ready').hidden = true;
   $('measuring').hidden = false;
   $('progress').value = 0;
+  $('time-left').textContent = '';
+  measuringFrom = performance.now();
+  comparison = new Comparison([sides.a.design, sides.b.design], { pairs, window, scale: traffic() / 100, seed: seed() });
+  // One processor is left for the map.
+  const size = Math.min(MOST_WORKERS, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
+  team = new Team(comparison, makeWorker, size);
+  $('measuring-note').textContent = `Calculated on ${size} ${size === 1 ? 'processor' : 'processors'} of this computer. The map goes on meanwhile.`;
+  if (team.failed) withoutTeam();
+}
+
+/** The page does the rest of the runs itself. */
+function withoutTeam() {
+  team = null;
+  $('measuring-note').textContent = 'The map waits while the runs are calculated.';
 }
 
 function measureOn(spent) {
-  comparison.work(PIECE, spent);
+  const passed = performance.now() - measuringFrom;
+  team?.check(passed);
+  if (team?.failed) withoutTeam();
+  if (!team) comparison.work(PIECE, spent);
   $('progress').value = comparison.progress;
-  if (!comparison.done) return;
+  $('time-left').textContent = timeLeftText(passed / 1000, comparison.progress);
+  if (comparison.done) showResult();
+}
+
+function showResult() {
   const result = comparison.results();
   $('verdict').textContent = verdictText(result, comparison.pairs);
   $('result-rows').replaceChildren(...resultRows(result, real.arms).map((r) => make('tr', {},
@@ -198,6 +226,8 @@ function measureOn(spent) {
 
 /** Also takes away a result that no longer belongs to what is on the page. */
 function stopMeasuring() {
+  team?.stop();
+  team = null;
   comparison = null;
   $('result').hidden = true;
   $('ready').hidden = false;

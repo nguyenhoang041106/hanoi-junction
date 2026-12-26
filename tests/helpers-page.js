@@ -3,8 +3,11 @@ import { JSDOM, VirtualConsole } from 'jsdom';
 import { createCanvas } from '@napi-rs/canvas';
 import { buildPage } from '../tools/build.mjs';
 
-/** Opens the built page in jsdom, with a real canvas and a clock the test moves. */
-export async function openPage() {
+/**
+ * Opens the built page in jsdom, with a real canvas and a clock the test moves.
+ * @param makeWorker makes a worker from its source text; without it the page has no workers
+ */
+export async function openPage({ makeWorker, processors = 4 } = {}) {
   const errors = [];
   const virtualConsole = new VirtualConsole();
   virtualConsole.on('jsdomError', (e) => errors.push(e));
@@ -29,6 +32,12 @@ export async function openPage() {
       window.HTMLCanvasElement.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 });
       window.requestAnimationFrame = (f) => { frame = f; return 1; };
       window.performance.now = () => now;
+      Object.defineProperty(window.navigator, 'hardwareConcurrency', { value: processors });
+      if (makeWorker) {
+        window.Blob = class { constructor(parts) { this.source = parts.join(''); } };
+        window.URL.createObjectURL = (blob) => blob;
+        window.Worker = function (blob) { return makeWorker(blob.source); };
+      }
     },
   });
   const { window } = dom;

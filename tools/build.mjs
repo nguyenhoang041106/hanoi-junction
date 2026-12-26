@@ -41,10 +41,11 @@ export function bundle(entry) {
 
 export function buildPage() {
   const read = (name) => fs.readFileSync(path.join(root, 'src/app', name), 'utf8');
-  const code = bundle(path.join(root, 'src/app/main.js')).replaceAll('</script', '<\\/script');
+  const code = (name) => bundle(path.join(root, 'src/app', name)).replaceAll('</script', '<\\/script');
   return read('page.html')
     .replace('/* STYLE */', () => read('style.css').trim())
-    .replace('/* CODE */', () => code);
+    .replace('/* WORKER */', () => code('worker.js'))
+    .replace('/* CODE */', () => code('main.js'));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

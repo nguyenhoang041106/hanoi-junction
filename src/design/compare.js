@@ -31,40 +31,33 @@ export function difference(a, b) {
   return { a: average(a), b: average(b), mean, half, same: d.every((x) => x === 0), clear: Math.abs(mean) > half };
 }
 
-export class Comparison {
-  constructor(designs, { pairs, window, scale, seed = 1, warmUp = WARM_UP, mostExtra = MOST_EXTRA }) {
-    Object.assign(this, { designs, pairs, window, scale, seed, warmUp, mostExtra });
-    this.runs = [];
-    this.pair = [];
-    this.progress = 0;
-    this.sim = null;
+/** One run of one design: follows the vehicles that arrive from `from` until `to`. */
+export class Run {
+  constructor(design, { seed, scale, from, to, mostExtra }) {
+    Object.assign(this, { from, to, mostExtra });
+    this.sim = new Simulation(design, { seed, scale });
+    this.outcome = null;
   }
 
   get done() {
-    return this.runs.length === this.pairs;
+    return this.outcome !== null;
   }
 
-  /** When pair i starts counting. */
-  startOf(i) {
-    return this.warmUp + (i * SHIFT) % MOST_SHIFT;
+  /** Part of the work that is done, 0 to 1; a guess, because the last vehicles take as long as they take. */
+  get progress() {
+    return this.done ? 1 : Math.min(0.99, this.sim.time / (this.to + 150));
   }
 
-  /** Does some of the work: at most `steps` steps, or until `enough()` says so. */
   work(steps, enough = () => false) {
-    for (let n = 0; n < steps && !this.done; n++) {
-      this.sim ??= new Simulation(this.designs[this.pair.length], { seed: this.seed + this.runs.length, scale: this.scale });
+    for (let n = 1; n <= steps && !this.done; n++) {
       this.sim.step();
       if (this.sim.steps % 10 === 0) this.check();
-      if (n % 10 === 9 && enough()) break;
+      if (n % 10 === 0 && enough()) break;
     }
   }
 
   check() {
-    const { sim } = this;
-    const from = this.startOf(this.runs.length), to = from + this.window;
-    const usual = to + 150;
-    const inside = (this.runs.length * 2 + this.pair.length + Math.min(0.99, sim.time / usual)) / (2 * this.pairs);
-    this.progress = Math.max(this.progress, inside);
+    const { sim, from, to } = this;
     if (sim.time < to) return;
     const counts = (v) => v.arrival >= from && v.arrival < to;
     const left = [...sim.vehicles, ...sim.returning, ...Object.values(sim.entry).flat()].filter(counts);
@@ -75,11 +68,77 @@ export class Comparison {
       ...vehicles.map((f) => ({ type: f.type, road: f.movement[0], wait: Math.max(0, f.delay) })),
       ...left.map((v) => ({ type: v.type, road: (v.wanted ?? v.movement)[0], wait: Math.max(0, sim.time - v.arrival - (v.freeTime ?? 0)) })),
     ];
-    const through = sim.finished.filter((f) => f.left >= from && f.left < to).length * 3600 / this.window;
-    this.pair.push({ vehicles, unfinished: left.length, waits, through });
+    const through = sim.finished.filter((f) => f.left >= from && f.left < to).length * 3600 / (to - from);
+    this.outcome = { vehicles, unfinished: left.length, waits, through };
     this.sim = null;
-    if (this.pair.length === 2) { this.runs.push(this.pair); this.pair = []; }
-    if (this.done) this.progress = 1;
+  }
+}
+
+/**
+ * All runs of a comparison, numbered so that 2i and 2i + 1 are design A and B
+ * in pair i. They do not depend on each other: `work` does them one after the
+ * other, or somebody else does the job of a run and hands in its outcome.
+ */
+export class Comparison {
+  constructor(designs, { pairs, window, scale, seed = 1, warmUp = WARM_UP, mostExtra = MOST_EXTRA }) {
+    Object.assign(this, { designs, pairs, window, scale, seed, warmUp, mostExtra });
+    this.outcomes = Array(2 * pairs).fill(null);
+    this.parts = Array(2 * pairs).fill(0);
+    this.current = null;
+  }
+
+  /** The runs that nobody has finished. */
+  open() {
+    return [...this.outcomes.keys()].filter((i) => !this.outcomes[i]);
+  }
+
+  get done() {
+    return this.outcomes.every(Boolean);
+  }
+
+  get progress() {
+    return this.done ? 1 : this.parts.reduce((a, b) => a + b, 0) / this.parts.length;
+  }
+
+  /** Pairs [A, B] of outcomes. */
+  get runs() {
+    return Array.from({ length: this.pairs }, (_, i) => [this.outcomes[2 * i], this.outcomes[2 * i + 1]]).filter(([a, b]) => a && b);
+  }
+
+  /** When pair i starts counting. */
+  startOf(i) {
+    return this.warmUp + (i * SHIFT) % MOST_SHIFT;
+  }
+
+  /** What there is to calculate for one run; plain data that can be sent to a worker. */
+  job(index) {
+    const pair = index >> 1, from = this.startOf(pair);
+    return {
+      design: this.designs[index % 2],
+      options: { seed: this.seed + pair, scale: this.scale, from, to: from + this.window, mostExtra: this.mostExtra },
+    };
+  }
+
+  note(index, progress) {
+    this.parts[index] = Math.max(this.parts[index], progress);
+  }
+
+  take(index, outcome) {
+    this.outcomes[index] = outcome;
+    this.parts[index] = 1;
+  }
+
+  /** Does some of the work: at most `steps` steps, or until `enough()` says so. */
+  work(steps, enough = () => false) {
+    if (this.done) return;
+    if (!this.current) {
+      const index = this.open()[0], { design, options } = this.job(index);
+      this.current = { index, run: new Run(design, options) };
+    }
+    const { index, run } = this.current;
+    run.work(steps, enough);
+    this.note(index, run.progress);
+    if (run.done) { this.take(index, run.outcome); this.current = null; }
   }
 
   /** One row for each figure: both designs, the difference b - a and its range. */

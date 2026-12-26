@@ -16,6 +16,14 @@ export function verdictText({ verdict, rows }, pairs) {
   return `${verdict === 'b' ? 'B' : 'A'} is better: on average ${size.toFixed(1)} s less waiting for each vehicle (95% range ${(size - half).toFixed(1)} to ${(size + half).toFixed(1)} s).`;
 }
 
+/** How long the rest may take, judged by the time so far. Empty while it is too early to say. */
+export function timeLeftText(seconds, progress) {
+  if (seconds < 2 || progress < 0.03) return '';
+  const left = seconds * (1 - progress) / progress;
+  if (left < 10) return 'About 10 s left.';
+  return left < 55 ? `About ${Math.ceil(left / 10) * 10} s left.` : `About ${Math.round(left / 60) || 1} min left.`;
+}
+
 /** The cells of the table: name, A, B, difference, and whether the difference may be chance. */
 export function resultRows({ rows }, arms) {
   return rows.map(({ key, a, b, mean, half, clear }) => {
