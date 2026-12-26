@@ -3,14 +3,16 @@
 // caller sets the canvas scale.
 
 import { randomStream } from '../sim/rng.js';
+import { drawParked } from './vehicle-art.js';
 
 const COLOUR = {
   ground: '#c9c4b4', pavement: '#ddd6c6', kerb: '#f2ecdd', road: '#54585c', roadEdge: '#4b4f53',
   line: '#eeeae0', yellow: '#e3b23c', planting: '#7d9a63', plantingDark: '#648050',
   roofs: ['#b4634a', '#a6533d', '#c17a57', '#8f9a9b', '#a9aca6', '#6d8ea3', '#7f9f8c', '#cfc3aa', '#bdb49f', '#d9cfb8'],
-  tank: '#e9edf0', shadow: 'rgba(40, 38, 30, 0.22)',
+  awnings: ['#2f6f8f', '#b8453a', '#3f7d58', '#d08a2e', '#e4ddcb', '#5a6b86'],
+  steel: '#dfe5e8', steelLight: '#ffffff', steelDark: '#a9b3b8', lamp: '#6b7175', shadow: 'rgba(40, 38, 30, 0.22)',
 };
-const PAVEMENT = 4;      // metres of pavement beside each road
+const PAVEMENT = 5;      // metres of pavement between a road and the houses
 
 /** Unit vectors of an arm: outwards, and to the right of a driver coming in. */
 function axes(arm) {
@@ -52,6 +54,9 @@ export class Scene {
     this.corners = this.findCorners();
     this.houses = this.placeHouses();
     this.trees = this.placeTrees();
+    this.lamps = this.placeLamps();
+    this.parked = this.placeParked();
+    this.wear = this.placeWear();
   }
 
   /** The four places where the kerb of one road bends into the next. */
@@ -76,18 +81,18 @@ export class Scene {
     const houses = [];
     for (const c of this.corners) {
       // Narrow tube houses in rows, back to back, filling the block.
-      const start = PAVEMENT + 1;
+      const start = PAVEMENT;
       const limit = this.reach + 20;
       for (let row = start, n = 0; row < limit; n++) {
         const depth = 11 + rnd() * 5;
-        for (let along = row < 14 ? start + (n ? 0 : 0) : start; along < limit;) {
+        for (let along = start; along < limit;) {
           const front = 4 + rnd() * 3.2;
           if (rnd() > 0.05) {
             houses.push({
               x: c.x + c.ux * row + c.vx * along, y: c.y + c.uy * row + c.vy * along,
               ax: c.ux, ay: c.uy, bx: c.vx, by: c.vy, depth: depth - 0.4, front: front - 0.25,
               roof: COLOUR.roofs[Math.floor(rnd() * COLOUR.roofs.length)],
-              tank: rnd() < 0.45, ridge: rnd() < 0.5, place: rnd(),
+              tank: rnd() < 0.45, ridge: rnd() < 0.5, place: rnd(), street: n === 0, awning: rnd(),
             });
           }
           along += front;
@@ -102,24 +107,78 @@ export class Scene {
     const rnd = randomStream(3, 'trees');
     const trees = [];
     for (const arm of Object.values(this.junction.arms)) {
-      for (const side of [arm.kerbIn + 1.6, -arm.kerbOut - 1.6]) {
+      for (const [kerb, side] of [[arm.kerbIn, 1], [arm.kerbOut, -1]]) {
         for (let out = arm.stopDistance + 9; out < this.reach + 15; out += 8 + rnd() * 5) {
-          const [x, y] = at(arm, out, side + (rnd() - 0.5) * 0.5);
-          trees.push({ x, y, r: 1.5 + rnd() * 1.1, tone: rnd() });
+          const r = 1.5 + rnd() * 0.9;
+          const [x, y] = at(arm, out, side * (kerb + r + 0.1 + rnd() * 0.3));      // never over the road
+          const leaves = Array.from({ length: 9 }, () => ({ a: rnd() * 6.3, far: 0.3 + rnd() * 0.42, r: 0.3 + rnd() * 0.16, light: rnd() }));
+          trees.push({ x, y, r, tone: rnd(), leaves });
         }
       }
     }
     return trees;
   }
 
-  draw(ctx) {
+  /** Street lamps on both pavements, opposite each other in turn. */
+  placeLamps() {
+    const lamps = [];
+    for (const arm of Object.values(this.junction.arms)) {
+      for (let out = arm.stopDistance + 1, n = 0; out < this.reach + 30; out += 16, n++) {
+        const side = n % 2 ? 1 : -1, kerb = n % 2 ? arm.kerbIn : arm.kerbOut;
+        const [x, y] = at(arm, out, side * (kerb + 0.6));
+        const [lightX, lightY] = at(arm, out, side * (kerb - 2.5));
+        lamps.push({ x, y, lightX, lightY });
+      }
+    }
+    return lamps;
+  }
+
+  /** Rows of motorbikes parked in front of the houses. */
+  placeParked() {
+    const rnd = randomStream(11, 'parked');
+    const parked = [];
+    for (const c of this.corners) {
+      for (const [ax, ay, bx, by] of [[c.ux, c.uy, c.vx, c.vy], [c.vx, c.vy, c.ux, c.uy]]) {
+        for (let along = PAVEMENT + 3 + rnd() * 6; along < this.reach + 15; along += 3 + rnd() * 14) {
+          const heading = Math.atan2(by, bx) + (rnd() < 0.5 ? Math.PI : 0) + (rnd() - 0.5) * 0.5;
+          for (let n = 2 + Math.floor(rnd() * 7); n > 0; n--, along += 0.95 + rnd() * 0.12) {
+            const far = PAVEMENT - 1.25 - rnd() * 0.15;
+            parked.push({ id: Math.floor(rnd() * 1000), x: c.x + ax * along + bx * far, y: c.y + ay * along + by * far, heading, length: 1.9, width: 0.72 });
+          }
+        }
+      }
+    }
+    return parked;
+  }
+
+  /** Manholes and repaired patches, so the asphalt does not look new. */
+  placeWear() {
+    const rnd = randomStream(13, 'wear');
+    const wear = [];
+    for (const arm of Object.values(this.junction.arms)) {
+      for (let out = 6 + rnd() * 10; out < this.reach + 40; out += 9 + rnd() * 18) {
+        const right = -arm.kerbOut + 1.5 + rnd() * (arm.kerbOut + arm.kerbIn - 3);
+        if (Math.abs(right) < arm.median / 2 + 1) continue;
+        wear.push(rnd() < 0.45 ? { arm, out, right, hole: true } : { arm, out, right, length: 2 + rnd() * 7, width: 0.8 + rnd() * 1.4 });
+      }
+    }
+    return wear;
+  }
+
+  /** @param view the part to draw: middle x and y, half width and height in metres, and how many pixels a metre gets */
+  draw(ctx, view = { x: 0, y: 0, halfWidth: Infinity, halfHeight: Infinity, detail: 10 }) {
+    this.seen = (thing, size) => Math.abs(thing.x - view.x) < view.halfWidth + size && Math.abs(thing.y - view.y) < view.halfHeight + size;
+    this.fine = view.detail > 5;
     const far = this.reach + 60;
     ctx.fillStyle = COLOUR.ground;
     ctx.fillRect(-far, -far, 2 * far, 2 * far);
     this.drawBlocks(ctx);
     this.drawRoads(ctx);
+    this.drawWear(ctx);
     for (const arm of Object.values(this.junction.arms)) this.drawMarkings(ctx, arm);
+    for (const p of this.parked) if (this.seen(p, 2)) drawParked(ctx, p);
     this.drawTrees(ctx);
+    this.drawLamps(ctx);
   }
 
   drawBlocks(ctx) {
@@ -129,32 +188,88 @@ export class Scene {
       ctx.beginPath();
       ctx.moveTo(c.x, c.y);
       ctx.lineTo(c.x + c.ux * far, c.y + c.uy * far);
-      ctx.lineTo(c.x + c.ux * far + c.vx * (PAVEMENT + 1), c.y + c.uy * far + c.vy * (PAVEMENT + 1));
-      ctx.lineTo(c.x + (c.ux + c.vx) * (PAVEMENT + 1), c.y + (c.uy + c.vy) * (PAVEMENT + 1));
-      ctx.lineTo(c.x + c.vx * far + c.ux * (PAVEMENT + 1), c.y + c.vy * far + c.uy * (PAVEMENT + 1));
+      ctx.lineTo(c.x + c.ux * far + c.vx * PAVEMENT, c.y + c.uy * far + c.vy * PAVEMENT);
+      ctx.lineTo(c.x + (c.ux + c.vx) * PAVEMENT, c.y + (c.uy + c.vy) * PAVEMENT);
+      ctx.lineTo(c.x + c.vx * far + c.ux * PAVEMENT, c.y + c.vy * far + c.uy * PAVEMENT);
       ctx.lineTo(c.x + c.vx * far, c.y + c.vy * far);
       ctx.fill();
     }
+    if (this.fine) this.drawPaving(ctx);
     ctx.fillStyle = COLOUR.shadow;
-    for (const h of this.houses) this.houseShape(ctx, h, 0.9, -0.9);
-    for (const h of this.houses) {
-      ctx.fillStyle = h.roof;
-      this.houseShape(ctx, h, 0, 0);
-      const point = (a, b) => [h.x + h.ax * a * h.depth + h.bx * b * h.front, h.y + h.ay * a * h.depth + h.by * b * h.front];
-      ctx.strokeStyle = 'rgba(30, 26, 20, 0.28)';
-      ctx.lineWidth = 0.12;
-      ctx.beginPath();
-      if (h.ridge) { ctx.moveTo(...point(0.03, 0.5)); ctx.lineTo(...point(0.97, 0.5)); }
-      else { ctx.moveTo(...point(0.6 + h.place * 0.2, 0.05)); ctx.lineTo(...point(0.6 + h.place * 0.2, 0.95)); }
-      ctx.stroke();
-      if (h.tank) {
-        // The steel water tank found on most roofs.
-        const [x, y] = point(0.15 + h.place * 0.3, 0.72);
-        ctx.fillStyle = COLOUR.shadow;
-        ctx.fillRect(x - 0.4, y - 0.7, 1.3, 0.9);
-        ctx.fillStyle = COLOUR.tank;
-        ctx.fillRect(x - 0.6, y - 0.45, 1.3, 0.9);
+    const houses = this.houses.filter((h) => this.seen(h, 20));
+    for (const h of houses) this.houseShape(ctx, h, 0.9, -0.9);
+    for (const h of houses) this.drawHouse(ctx, h);
+  }
+
+  /** Joints between the paving stones. */
+  drawPaving(ctx) {
+    ctx.strokeStyle = 'rgba(120, 108, 82, 0.16)';
+    ctx.lineWidth = 0.07;
+    ctx.beginPath();
+    const far = this.reach + 60;
+    for (const c of this.corners) {
+      for (const [ax, ay, bx, by] of [[c.ux, c.uy, c.vx, c.vy], [c.vx, c.vy, c.ux, c.uy]]) {
+        const line = (p, q, p1, q1) => { ctx.moveTo(c.x + ax * p + bx * q, c.y + ay * p + by * q); ctx.lineTo(c.x + ax * p1 + bx * q1, c.y + ay * p1 + by * q1); };
+        for (let q = 1.25; q < PAVEMENT; q += 1.25) line(q, q, far, q);
+        for (let p = 1.25; p < this.reach + 25; p += 1.25) line(p, 0, p, Math.min(p, PAVEMENT));
       }
+    }
+    ctx.stroke();
+  }
+
+  drawHouse(ctx, h) {
+    const point = (a, b) => [h.x + h.ax * a * h.depth + h.bx * b * h.front, h.y + h.ay * a * h.depth + h.by * b * h.front];
+    const area = (a0, a1, b0, b1, colour) => {
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      ctx.moveTo(...point(a0, b0)); ctx.lineTo(...point(a1, b0)); ctx.lineTo(...point(a1, b1)); ctx.lineTo(...point(a0, b1));
+      ctx.fill();
+    };
+    const strokes = (colour, width, lines) => {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      for (const [a0, b0, a1, b1] of lines) { ctx.moveTo(...point(a0, b0)); ctx.lineTo(...point(a1, b1)); }
+      ctx.stroke();
+    };
+    area(0, 1, 0, 1, h.roof);
+    const lit = h.bx - h.by < 0;                       // light comes from the north-west
+    if (h.ridge) {
+      // A pitched roof: one side in the light, sheets running down from the ridge.
+      area(0, 1, lit ? 0 : 0.5, lit ? 0.5 : 1, 'rgba(255, 250, 230, 0.15)');
+      area(0, 1, lit ? 0.5 : 0, lit ? 1 : 0.5, 'rgba(25, 20, 15, 0.13)');
+      if (this.fine) strokes('rgba(30, 26, 20, 0.10)', 0.06, Array.from({ length: 11 }, (_, i) => [(i + 1) / 12, 0.02, (i + 1) / 12, 0.98]));
+      strokes('rgba(255, 250, 235, 0.45)', 0.16, [[0, 0.5, 1, 0.5]]);
+    } else {
+      // A flat roof with a low wall, the stair house and sometimes plants.
+      strokes('rgba(255, 252, 240, 0.40)', 0.22, [[0.01, 0.03, 0.99, 0.03], [0.99, 0.03, 0.99, 0.97], [0.99, 0.97, 0.01, 0.97], [0.01, 0.97, 0.01, 0.03]]);
+      const a = 0.52 + h.place * 0.2;
+      area(a + 0.03, a + 0.28, 0.34, 0.98, 'rgba(30, 26, 20, 0.22)');
+      area(a, a + 0.25, 0.4, 0.97, 'rgba(255, 252, 240, 0.42)');
+      if (h.awning > 0.6) {
+        for (let i = 0; i < 6; i++) {
+          ctx.fillStyle = i % 2 ? COLOUR.planting : COLOUR.plantingDark;
+          ctx.beginPath(); ctx.arc(...point(0.08 + (i >> 1) * 0.075, 0.16 + (i % 2) * 0.13), 0.42, 0, 7); ctx.fill();
+        }
+      }
+    }
+    if (h.tank) this.drawTank(ctx, ...point(0.2 + h.place * 0.2, 0.72));
+    if (h.street && h.awning < 0.75) {
+      // An awning over the pavement in front of the shop.
+      const out = -1.1 / h.depth, colour = COLOUR.awnings[Math.floor(h.awning * 8) % COLOUR.awnings.length];
+      area(out - 0.03, 0, 0.1, 0.96, COLOUR.shadow);
+      area(out, 0, 0.06, 0.94, colour);
+      strokes('rgba(255, 255, 255, 0.35)', 0.16, [0.2, 0.4, 0.6, 0.8].map((b) => [out, b, 0, b]));
+    }
+  }
+
+  /** The lying steel water tank found on most roofs. */
+  drawTank(ctx, x, y) {
+    ctx.fillStyle = COLOUR.shadow;
+    ctx.fillRect(x - 0.55, y - 0.85, 1.7, 1);
+    for (const [colour, y0, h] of [[COLOUR.steelDark, 0, 1], [COLOUR.steel, 0.18, 0.72], [COLOUR.steelLight, 0.5, 0.22]]) {
+      ctx.fillStyle = colour;
+      ctx.fillRect(x - 0.8, y - 0.5 + y0, 1.7, h);
     }
   }
 
@@ -200,6 +315,42 @@ export class Scene {
     }
   }
 
+  drawWear(ctx) {
+    const { laneWidth } = this.junction;
+    const far = this.reach + 60;
+    // Where most wheels go, the asphalt is darker.
+    ctx.fillStyle = 'rgba(20, 22, 24, 0.07)';
+    for (const arm of Object.values(this.junction.arms)) {
+      for (let i = 0; i < arm.lanes.length; i++) { quad(ctx, arm, arm.stopDistance, far, arm.median / 2 + (i + 0.22) * laneWidth, arm.median / 2 + (i + 0.78) * laneWidth); ctx.fill(); }
+      for (let i = 0; i < arm.lanesOut; i++) { quad(ctx, arm, arm.stopDistance, far, -arm.median / 2 - (i + 0.22) * laneWidth, -arm.median / 2 - (i + 0.78) * laneWidth); ctx.fill(); }
+    }
+    for (const w of this.wear) {
+      if (w.hole) {
+        const [x, y] = at(w.arm, w.out, w.right);
+        ctx.fillStyle = '#43474a';
+        ctx.beginPath(); ctx.arc(x, y, 0.42, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#6a6e71';
+        ctx.lineWidth = 0.07;
+        ctx.beginPath(); ctx.arc(x, y, 0.36, 0, 7); ctx.stroke();
+      } else {
+        ctx.fillStyle = 'rgba(25, 27, 30, 0.16)';
+        quad(ctx, w.arm, w.out, w.out + w.length, w.right - w.width / 2, w.right + w.width / 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  drawLamps(ctx) {
+    for (const l of this.lamps) {
+      const dx = Math.sign(Math.round(l.lightX - l.x)), dy = Math.sign(Math.round(l.lightY - l.y));
+      ctx.strokeStyle = COLOUR.lamp;
+      ctx.lineWidth = 0.14;
+      ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(l.x + dx * 0.55, l.y + dy * 0.55); ctx.stroke();
+      ctx.fillStyle = COLOUR.lamp;
+      ctx.beginPath(); ctx.arc(l.x, l.y, 0.2, 0, 7); ctx.fill();
+    }
+  }
+
   drawMarkings(ctx, arm) {
     const { laneWidth } = this.junction;
     const stop = arm.stopDistance;
@@ -214,6 +365,9 @@ export class Scene {
       ctx.fillStyle = COLOUR.planting;
       quad(ctx, arm, stop + 1.4, far, -arm.median / 2 + 0.2, arm.median / 2 - 0.2);
       ctx.fill();
+      ctx.fillStyle = COLOUR.plantingDark;
+      const bush = Math.min(0.55, arm.median / 2 - 0.25);
+      for (let out = stop + 2.4; out < far; out += 2.1) { ctx.beginPath(); ctx.arc(...at(arm, out, 0), bush, 0, 7); ctx.fill(); }
     } else {
       ctx.strokeStyle = COLOUR.yellow;
       ctx.lineWidth = 0.14;
@@ -282,13 +436,20 @@ export class Scene {
   }
 
   drawTrees(ctx) {
+    const disc = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
     ctx.fillStyle = COLOUR.shadow;
-    for (const t of this.trees) { ctx.beginPath(); ctx.arc(t.x + 0.6, t.y - 0.6, t.r, 0, 7); ctx.fill(); }
-    for (const t of this.trees) {
-      ctx.fillStyle = t.tone < 0.5 ? COLOUR.planting : COLOUR.plantingDark;
-      ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, 7); ctx.fill();
-      ctx.fillStyle = 'rgba(255, 255, 230, 0.16)';
-      ctx.beginPath(); ctx.arc(t.x - t.r * 0.25, t.y + t.r * 0.25, t.r * 0.55, 0, 7); ctx.fill();
+    const trees = this.trees.filter((t) => this.seen(t, 4));
+    for (const t of trees) disc(t.x + 0.6, t.y - 0.6, t.r * 0.95);
+    for (const t of trees) {
+      const [base, other] = t.tone < 0.5 ? [COLOUR.plantingDark, COLOUR.planting] : ['#577347', COLOUR.plantingDark];
+      ctx.fillStyle = base;
+      disc(t.x, t.y, t.r * 0.86);
+      for (const l of this.fine ? t.leaves : []) {
+        ctx.fillStyle = l.light < 0.5 ? base : other;
+        disc(t.x + Math.cos(l.a) * l.far * t.r, t.y + Math.sin(l.a) * l.far * t.r, Math.min(l.r, 1 - l.far) * t.r);
+      }
+      ctx.fillStyle = 'rgba(255, 255, 220, 0.17)';
+      disc(t.x - t.r * 0.28, t.y + t.r * 0.28, t.r * 0.42);
     }
   }
 }

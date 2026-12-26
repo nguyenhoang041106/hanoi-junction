@@ -20,7 +20,8 @@ function box(ctx, x, y, w, h, r) {
 
 function disc(ctx, x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
 
-function motorbike(ctx, v) {
+/** The motorbike without anybody on it. */
+function bike(ctx, v) {
   ctx.fillStyle = '#1d2023';
   ctx.fillRect(-0.95, -0.07, 1.9, 0.14);                               // wheels
   ctx.fillStyle = pick(BIKE, v.id, 5);
@@ -28,6 +29,10 @@ function motorbike(ctx, v) {
   ctx.strokeStyle = '#2a2d30';
   ctx.lineWidth = 0.07;
   ctx.beginPath(); ctx.moveTo(0.42, -0.36); ctx.lineTo(0.5, 0); ctx.lineTo(0.42, 0.36); ctx.stroke();
+}
+
+function motorbike(ctx, v) {
+  bike(ctx, v);
   const rider = (x, k) => {
     ctx.fillStyle = pick(SHIRT, v.id + k, 7);
     ctx.beginPath(); ctx.ellipse(x, 0, 0.19, 0.3, 0, 0, 7); ctx.fill();
@@ -35,6 +40,10 @@ function motorbike(ctx, v) {
     disc(ctx, x + 0.06, 0, 0.16);
   };
   if (v.id % 10 < 3) rider(-0.42, 11);                                 // some carry a passenger
+  else if (v.id % 10 === 9) {                                          // or goods
+    ctx.fillStyle = pick(['#2f8f5b', '#d9832b', '#b08d5b'], v.id, 1);
+    box(ctx, -0.86, -0.27, 0.54, 0.54, 0.05);
+  }
   rider(-0.03, 0);
 }
 
@@ -112,6 +121,34 @@ export function drawVehicle(ctx, v, x, y, heading, scale, time) {
     const w = (m.turn === 'left' ? 1 : -1) * (v.width / 2 - 0.12);
     disc(ctx, v.length / 2 - 0.25, w, v.type === 'motorbike' ? 0.1 : 0.17);
     disc(ctx, -v.length / 2 + 0.2, w, v.type === 'motorbike' ? 0.1 : 0.17);
+  }
+  ctx.restore();
+}
+
+export function drawParked(ctx, p) {
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.fillStyle = 'rgba(40, 38, 30, 0.2)';
+  ctx.rotate(p.heading);
+  ctx.fillRect(-0.85, -0.3, 1.7, 0.6);
+  bike(ctx, p);
+  ctx.fillStyle = '#26292c';
+  box(ctx, -0.6, -0.12, 0.7, 0.24, 0.1);                               // the seat
+  ctx.restore();
+}
+
+/** The lamps themselves, drawn on top of the dark. */
+export function drawLamps(ctx, v, x, y, heading) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(heading);
+  const wide = v.type === 'motorbike' ? [0] : [v.width * 0.33, -v.width * 0.33];
+  const braking = v.nextA < -0.5 || v.v < 0.3;
+  for (const side of wide) {
+    ctx.fillStyle = '#fff6d6';
+    disc(ctx, v.length / 2 - 0.12, side, 0.13);
+    ctx.fillStyle = braking ? '#ff4433' : '#a8231c';
+    disc(ctx, -v.length / 2 + 0.1, side, braking ? 0.16 : 0.11);
   }
   ctx.restore();
 }

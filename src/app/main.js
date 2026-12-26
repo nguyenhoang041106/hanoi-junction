@@ -71,6 +71,7 @@ function frame(now) {
   map.camera.scale *= factor;
   for (const s of views) {
     s.painter.camera = map.camera;
+    s.painter.night = $('light-night').checked;
     s.painter.draw(s.canvas.getContext('2d'), s.canvas.width, s.canvas.height, s.sim, owed / dt, pixels());
   }
   if (Math.abs(sides.b.sim.time - panelAt) >= 0.5) showPanel();
