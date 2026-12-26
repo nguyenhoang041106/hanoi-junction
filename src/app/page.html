@@ -23,6 +23,11 @@
     <button id="copy-other" type="button" class="link">Copy A to here</button>
   </div>
 
+  <section aria-label="Ready-made changes">
+    <h3>Ready-made changes</h3>
+    <div id="ideas"></div>
+  </section>
+
   <section aria-label="Lights">
     <h3>Lights</h3>
     <p class="note">Each step gives green to the arrows you switch on. <span id="cycle"></span></p>
@@ -58,6 +63,8 @@
   <header>
     <h1 id="title"></h1>
     <p id="source"></p>
+    <details><summary>What is assumed here</summary><ul id="assumed"></ul></details>
+    <label class="row" for="junction">Junction <select id="junction"></select></label>
     <div id="running"></div>
     <button id="change" type="button" aria-expanded="false" aria-controls="editor">Change the junction</button>
     <button id="compare" type="button" class="quiet" aria-pressed="false">Compare two designs</button>

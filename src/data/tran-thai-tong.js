@@ -12,8 +12,19 @@
 // that the paper leaves unexplained are split into yellow and all-red.
 
 export const tranThaiTong = {
+  id: 'tran-thai-tong',
   name: 'Trần Thái Tông – Duy Tân',
   about: 'Cầu Giấy, Hanoi. Traffic counts, lanes and green times from a published 2025 study (Nguyen Van Bich and others); the rest is assumed.',
+  assumed: [
+    'Which lane serves which turn, the lanes going out, the medians, the corners and the right angles.',
+    '3 s yellow and 1 s all red, to fill the published round of 142 s.',
+    'The 36 bicycles an hour of the count ride as motorbikes.',
+  ],
+  traffic: 35,
+  ideas: [
+    { name: 'No left from the side roads', ban: ['C.left', 'D.left'] },
+    { name: 'No left from Trần Thái Tông', ban: ['A.left', 'B.left'] },
+  ],
   laneWidth: 3.5,
   curbRadius: 9,
   approachLength: 150,

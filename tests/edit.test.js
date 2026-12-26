@@ -101,13 +101,13 @@ test('a design that leaves drivers no way to a road is refused', () => {
   assert.match(problems(tranThaiTong, d).join(), /Trần Thái Tông \(south\).*Duy Tân/);
 });
 
-test('lanes can be added and taken away, from one to four each way', () => {
+test('lanes can be added and taken away, from one to five each way', () => {
   const d = start();
   addLane(d, 'C');
   assert.equal(d.arms.C.lanes.length, 3);
   assert.deepEqual(problems(tranThaiTong, d), []);
-  addLane(d, 'C'); addLane(d, 'C');
-  assert.equal(d.arms.C.lanes.length, 4);
+  addLane(d, 'C'); addLane(d, 'C'); addLane(d, 'C');
+  assert.equal(d.arms.C.lanes.length, 5);
   for (let i = 0; i < 6; i++) removeLane(d, 'C');
   assert.equal(d.arms.C.lanes.length, 1);
   // The last lane takes over every turn, so nobody loses the way.

@@ -1,7 +1,7 @@
 // The page: runs one design or two side by side, draws them and answers the controls.
 
 import { Simulation } from '../sim/simulation.js';
-import { tranThaiTong } from '../data/tran-thai-tong.js';
+import { junctions } from '../data/junctions.js';
 import { waitingTimes } from '../sim/waiting.js';
 import { changes } from '../design/edit.js';
 import { Comparison, EFFORT, MOST_EXTRA } from '../design/compare.js';
@@ -10,7 +10,6 @@ import { Editor, fresh } from './editor.js';
 import { MapView, pixels } from './map-view.js';
 import { verdictText, resultRows, howText } from './report.js';
 
-const START_TRAFFIC = 35;     // per cent of the published count, which this junction can serve
 const WARM_UP = 90;           // seconds run before the first picture, so the roads are not empty
 const OVERLOADED = 20;        // vehicles queueing beyond the map before the page says so
 const FRAME_BUDGET = 40;      // milliseconds of calculation allowed for one picture
@@ -20,11 +19,10 @@ const $ = (id) => document.getElementById(id);
 const make = (tag, props, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 const makeCanvas = (width, height) => make('canvas', { width, height });
 
-const real = tranThaiTong;
 const map = new MapView();
-const side = (letter, canvas) => ({ letter, canvas, design: real, changes: [], sim: null, painter: null });
+const side = (letter, canvas) => ({ letter, canvas, design: null, changes: [], sim: null, painter: null });
 const sides = { a: side('A', $('view-a')), b: side('B', $('view')) };      // alone on the page, B is simply "the design"
-const plans = { a: fresh(real), b: fresh(real) };
+let real = null;               // the junction as published, from which every change starts
 let comparing = false, comparison = null;
 let playing = true, speed = 1, owed = 0, last = performance.now(), panelAt = -1, late = 0, countFrom = 0, editor;
 
@@ -127,6 +125,7 @@ function showBoth() {
 
 /** One line for each road in the two waiting tables. */
 function buildWaits() {
+  for (const table of ['waits', 'waits-two']) $(table).querySelector('tbody').replaceChildren();
   for (const [arm, { street }] of Object.entries(real.arms)) {
     for (const [table, ids] of [
       ['waits', [`wait-${arm}-motorbike`, `wait-${arm}-car`, `queue-${arm}`]],
@@ -212,24 +211,38 @@ function showTraffic() {
   $('traffic-note').textContent = `${Math.round(total * traffic() / 100).toLocaleString('en')} vehicles an hour. 100% is the published count.`;
 }
 
-function connect() {
+/** Puts a ready-made junction on the page, on both sides and unchanged. */
+function pick(junction) {
+  real = junction;
+  for (const s of Object.values(sides)) Object.assign(s, { design: real, changes: [] });
+  editor.start(real, { a: fresh(real), b: fresh(real) });
+  $('junction').value = real.id;
   $('title').textContent = real.name;
   $('source').textContent = real.about;
-  $('traffic').value = START_TRAFFIC;
+  $('assumed').replaceChildren(...real.assumed.map((textContent) => make('li', { textContent })));
+  $('traffic').value = real.traffic;
+  stopMeasuring();
   showTraffic();
   buildWaits();
   showDesigns();
-  editor = new Editor(real, {
-    steps: $('steps'), lanes: $('lanes'), cycle: $('cycle'), problems: $('problems'),
+  edit('b');
+  restart();
+  map.home(sides.b.canvas);
+}
+
+function connect() {
+  $('junction').append(...junctions.map((j) => make('option', { value: j.id, textContent: j.name })));
+  $('junction').addEventListener('change', () => pick(junctions.find((j) => j.id === $('junction').value)));
+  editor = new Editor({
+    ideas: $('ideas'), steps: $('steps'), lanes: $('lanes'), cycle: $('cycle'), problems: $('problems'),
     addStep: $('add-step'), rightFree: $('right-free'), run: $('run-design'), real: $('real-design'),
-  }, plans, (name, design, draft) => {
+  }, (name, design, draft) => {
     sides[name].design = design;
     sides[name].changes = changes(real, draft);
     stopMeasuring();
     showDesigns();
     restart();
   });
-  edit('b');
   for (const name of ['a', 'b']) $(`edit-${name}`).addEventListener('change', () => { if ($(`edit-${name}`).checked) edit(name); });
   $('copy-other').addEventListener('click', () => editor.copy(editor.name === 'a' ? 'b' : 'a'));
   $('change').addEventListener('click', () => openEditor($('editor').hidden));
@@ -258,6 +271,5 @@ function connect() {
 }
 
 connect();
-restart();
-map.home(sides.b.canvas);
+pick(junctions[0]);
 requestAnimationFrame(frame);

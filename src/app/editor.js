@@ -2,7 +2,7 @@
 // a draft and hands over a finished design only when nothing is wrong with it.
 
 import {
-  draftOf, problems, buildDesign, cycleOf, activeSteps, toggleArrow, toggleGreen, addLane, removeLane,
+  draftOf, banTurns, problems, buildDesign, cycleOf, activeSteps, toggleArrow, toggleGreen, addLane, removeLane,
   setRightFree, moveStep, addStep, removeStep, GREEN, LANES, MOST_STEPS,
 } from '../design/edit.js';
 import { TURNS } from '../sim/junction.js';
@@ -38,18 +38,34 @@ export const fresh = (base) => ({ draft: draftOf(base), applied: JSON.stringify(
 
 export class Editor {
   /**
-   * @param plans the drafts that can be edited, by name; made with fresh()
-   * @param run called with the name, the finished design and its draft
+   * @param run called with the name of the side, the finished design and its draft
    */
-  constructor(base, elements, plans, run) {
-    this.base = base;
+  constructor(elements, run) {
     this.el = elements;
-    this.plans = plans;
     this.run = run;
     this.el.addStep.addEventListener('click', () => this.edit(() => addStep(this.draft)));
     this.el.rightFree.addEventListener('change', () => this.edit(() => setRightFree(this.draft, this.el.rightFree.checked)));
     this.el.run.addEventListener('click', () => this.apply());
-    this.el.real.addEventListener('click', () => { this.plans[this.name].draft = draftOf(base); this.apply(); });
+    this.el.real.addEventListener('click', () => { this.plans[this.name].draft = draftOf(this.base); this.apply(); });
+  }
+
+  /**
+   * @param base the junction that changes start from
+   * @param plans the drafts that can be edited, by name; made with fresh()
+   */
+  start(base, plans) {
+    this.base = base;
+    this.plans = plans;
+    this.el.ideas.replaceChildren(...base.ideas.map(({ name, ban }, i) => {
+      const b = make('button', { type: 'button', className: 'quiet', textContent: name });
+      b.dataset.key = `idea-${i}`;
+      b.addEventListener('click', () => {
+        const draft = this.plans[this.name].draft = draftOf(base);
+        banTurns(draft, ban);
+        this.apply();
+      });
+      return b;
+    }));
   }
 
   get draft() {

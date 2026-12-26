@@ -8,7 +8,7 @@
 import { buildJunction, wayRound, TURNS } from '../sim/junction.js';
 
 export const GREEN = { least: 5, most: 120 };       // seconds
-export const LANES = { least: 1, most: 4 };         // each way
+export const LANES = { least: 1, most: 5 };         // each way
 export const MOST_STEPS = 6;
 const WORDS = { left: 'left', through: 'straight on', right: 'right' };
 
@@ -107,6 +107,16 @@ export function changes(base, draft) {
 export function toggleArrow(draft, arm, lane, turn) {
   const lanes = draft.arms[arm].lanes;
   lanes[lane] = lanes[lane].includes(turn) ? lanes[lane].filter((t) => t !== turn) : inOrder([...lanes[lane], turn]);
+}
+
+/** Takes the arrows of these movements away; a lane left without one takes the nearest arrow of the lane beside it. */
+export function banTurns(draft, movements) {
+  for (const movement of movements) {
+    const [arm, turn] = movement.split('.');
+    const lanes = draft.arms[arm].lanes = draft.arms[arm].lanes.map((lane) => lane.filter((t) => t !== turn));
+    for (let i = lanes.length - 2; i >= 0; i--) if (!lanes[i].length && lanes[i + 1].length) lanes[i] = [lanes[i + 1][0]];
+    for (let i = 1; i < lanes.length; i++) if (!lanes[i].length && lanes[i - 1].length) lanes[i] = [lanes[i - 1].at(-1)];
+  }
 }
 
 export function toggleGreen(draft, step, movement) {

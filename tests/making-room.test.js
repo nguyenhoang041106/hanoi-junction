@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Simulation } from '../src/sim/simulation.js';
 import { tranThaiTong } from '../src/data/tran-thai-tong.js';
+import { quangTrung } from '../src/data/quang-trung.js';
 import { draftOf, buildDesign, toggleArrow } from '../src/design/edit.js';
 
 function without(turns) {
@@ -36,6 +37,7 @@ for (const [name, design, seed, end, scale = 0.35] of [
   ['a row of riders beside a turning bus', noLeftFromSide, 8, 1030],
   ['two riders nose to nose, one with another behind', noLeftFromMain, 8, 980],
   ['a car nose to nose with a bus that turns left', ownLanes, 506, 1100, 0.3],
+  ['a rider who leans against the car behind the bus', quangTrung, 1, 400, 0.7],
 ]) {
   test(`${name}: they make room`, () => {
     const sim = new Simulation(design, { seed, scale });
