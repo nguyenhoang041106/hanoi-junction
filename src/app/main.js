@@ -3,9 +3,11 @@
 import { Simulation } from '../sim/simulation.js';
 import { tranThaiTong } from '../data/tran-thai-tong.js';
 import { waitingTimes } from '../sim/waiting.js';
+import { changes } from '../design/edit.js';
 import { Painter } from './painter.js';
+import { Editor } from './editor.js';
 
-const START_TRAFFIC = 25;     // per cent of the published count, which this junction can serve
+const START_TRAFFIC = 35;     // per cent of the published count, which this junction can serve
 const WARM_UP = 90;           // seconds run before the first picture, so the roads are not empty
 const OVERLOADED = 20;        // vehicles queueing beyond the map before the page says so
 const FRAME_BUDGET = 40;      // milliseconds of calculation allowed for one picture
@@ -15,7 +17,8 @@ const canvas = $('view');
 const ctx = canvas.getContext('2d');
 const makeCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height });
 
-const design = tranThaiTong;
+const real = tranThaiTong;
+let design = real;
 let sim, painter, playing = true, speed = 1, owed = 0, last = performance.now(), panelAt = -1, late = 0, countFrom = 0;
 
 function restart() {
@@ -24,6 +27,7 @@ function restart() {
   sim = new Simulation(design, { seed, scale: Number($('traffic').value) / 100 });
   while (sim.time < WARM_UP - 1e-6) sim.step();
   if (!painter) { painter = new Painter(sim.junction, makeCanvas); home(); }
+  else painter.setJunction(sim.junction);
   owed = 0;
   countFrom = sim.time;                      // vehicles of the warm-up met emptier roads
   showPanel();
@@ -83,7 +87,8 @@ function showPanel() {
   for (const type of Object.keys(counts)) $(`count-${type}`).textContent = counts[type];
   $('through').textContent = sim.finished.length;
   const outside = sim.waitingToEnter();
-  $('outside').textContent = outside ? `${outside} more are queueing beyond the edge of the map.` : '';
+  const round = sim.goingRound();
+  $('outside').textContent = (outside ? `${outside} more are queueing beyond the edge of the map. ` : '') + (round ? `${round} are on a detour because their turn is banned.` : '');
   showWaits(outside);
 }
 
@@ -116,6 +121,22 @@ function buildWaits() {
   }
 }
 
+/** Says which design is running and how it differs from the real junction. */
+function showDesign(list) {
+  const box = $('running');
+  box.replaceChildren(Object.assign(document.createElement('p'), { textContent: list.length ? 'Running your design:' : 'Running the real junction as published.' }));
+  if (!list.length) return;
+  const items = document.createElement('ul');
+  items.append(...list.map((text) => Object.assign(document.createElement('li'), { textContent: text })));
+  box.append(items);
+}
+
+function openEditor(open) {
+  $('editor').hidden = !open;
+  $('change').setAttribute('aria-expanded', String(open));
+  document.body.classList.toggle('editing', open);
+}
+
 function showTraffic() {
   $('traffic-value').textContent = `${$('traffic').value}%`;
   let total = 0;
@@ -142,6 +163,17 @@ function connect() {
   $('traffic').value = START_TRAFFIC;
   showTraffic();
   buildWaits();
+  showDesign([]);
+  new Editor(real, {
+    steps: $('steps'), lanes: $('lanes'), cycle: $('cycle'), problems: $('problems'),
+    addStep: $('add-step'), rightFree: $('right-free'), run: $('run-design'), real: $('real-design'),
+  }, (next, draft) => {
+    design = next;
+    showDesign(changes(real, draft));
+    restart();
+  });
+  $('change').addEventListener('click', () => openEditor($('editor').hidden));
+  $('close-editor').addEventListener('click', () => { openEditor(false); $('change').focus(); });
 
   $('play').addEventListener('click', () => {
     playing = !playing;

@@ -9,12 +9,40 @@
 </style>
 </head>
 <body>
+<aside id="editor" hidden aria-label="Change the junction">
+  <header>
+    <h2>Change the junction</h2>
+    <button id="close-editor" type="button" class="link">Close</button>
+  </header>
+
+  <section aria-label="Lights">
+    <h3>Lights</h3>
+    <p class="note">Each step gives green to the arrows you switch on. <span id="cycle"></span></p>
+    <ol id="steps"></ol>
+    <button id="add-step" type="button" class="quiet">Add a step</button>
+    <label class="tick"><input type="checkbox" id="right-free"> Right turns go at any time and give way</label>
+  </section>
+
+  <section aria-label="Lanes and turns">
+    <h3>Lanes and turns</h3>
+    <p class="note">Lanes as a driver sees them, the middle of the road on the left. A turn without an arrow is banned: those drivers go on, turn back 250 m further along and try again, and the detour counts as waiting.</p>
+    <div id="lanes"></div>
+  </section>
+
+  <div class="apply">
+    <ul id="problems" role="alert"></ul>
+    <button id="run-design" type="button">Run this design</button>
+    <button id="real-design" type="button" class="quiet">Back to the real junction</button>
+  </div>
+</aside>
 <canvas id="view" tabindex="0" aria-label="The junction seen from above. Drag to move, scroll to zoom."></canvas>
 
 <aside id="panel">
   <header>
     <h1 id="title"></h1>
     <p id="source"></p>
+    <div id="running"></div>
+    <button id="change" type="button" aria-expanded="false" aria-controls="editor">Change the junction</button>
   </header>
 
   <section class="run" aria-label="Running">

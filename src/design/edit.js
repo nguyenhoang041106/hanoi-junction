@@ -83,6 +83,27 @@ export function problems(base, draft) {
   return out;
 }
 
+/** How the draft differs from the starting design, one line for each change. */
+export function changes(base, draft) {
+  const out = [];
+  const from = draftOf(base);
+  for (const [id, arm] of Object.entries(draft.arms)) {
+    const was = from.arms[id], street = base.arms[id].street;
+    const none = TURNS.filter((t) => allowed(from, `${id}.${t}`) && !allowed(draft, `${id}.${t}`));
+    for (const t of none) out.push(`${street}: ${t === 'through' ? 'nobody goes straight on' : `no ${t} turn`}.`);
+    if (arm.lanes.length !== was.lanes.length) out.push(`${street}: ${arm.lanes.length} lanes in instead of ${was.lanes.length}.`);
+    else if (!none.length && JSON.stringify(arm.lanes.map(inOrder)) !== JSON.stringify(was.lanes.map(inOrder))) out.push(`${street}: other arrows on the lanes.`);
+    if (arm.lanesOut !== was.lanesOut) out.push(`${street}: ${arm.lanesOut} lanes out instead of ${was.lanesOut}.`);
+  }
+  if (draft.rightFree !== from.rightFree) out.push(draft.rightFree ? 'Right turns go at any time.' : 'Right turns follow the lights.');
+  const plan = (d) => activeSteps(d).map((s) => s.go.filter((m) => lit(draft, m) && !m.endsWith('.right')).sort().join());
+  const steps = activeSteps(draft), before = activeSteps({ ...from, arms: draft.arms });
+  if (plan(draft).join('|') === plan({ ...from, arms: draft.arms }).join('|')) {
+    steps.forEach((s, i) => { if (s.green !== before[i].green) out.push(`Step ${draft.steps.indexOf(s) + 1}: green ${s.green} s instead of ${before[i].green} s.`); });
+  } else out.push(`Lights: ${steps.length} steps in another order or grouping, cycle ${cycleOf(base, draft)} s.`);
+  return out;
+}
+
 export function toggleArrow(draft, arm, lane, turn) {
   const lanes = draft.arms[arm].lanes;
   lanes[lane] = lanes[lane].includes(turn) ? lanes[lane].filter((t) => t !== turn) : inOrder([...lanes[lane], turn]);

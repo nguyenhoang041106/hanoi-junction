@@ -71,7 +71,7 @@ export class Painter {
     ctx.textBaseline = 'middle';
     for (const arm of Object.values(this.junction.arms)) {
       const groups = [];
-      for (const turn of ['left', 'through']) {
+      for (const turn of ['left', 'through', 'right']) {
         const m = `${arm.id}.${turn}`;
         if (!this.junction.movements[m]) continue;
         const state = sim.signal.stateOf(m, sim.time);
@@ -84,7 +84,7 @@ export class Painter {
         ctx.fillRect(x - size * 0.6, y - size * 0.62, size * 1.2, size * 2.05);
         ctx.fillStyle = LIGHT[g.state];
         ctx.beginPath(); ctx.arc(x, y, size * 0.46, 0, 7); ctx.fill();
-        this.arrow(ctx, x, y, size * 0.27, arm.outward + Math.PI + (g.turn === 'left' ? Math.PI / 2 : 0));
+        this.arrow(ctx, x, y, size * 0.27, arm.outward + Math.PI + ({ left: Math.PI / 2, right: -Math.PI / 2 }[g.turn] ?? 0));
         ctx.fillStyle = LIGHT[g.state];
         ctx.font = `600 ${Math.round(size * 0.68)}px ${FONT}`;
         ctx.fillText(String(Math.ceil(g.left)), x, y + size * 0.98);

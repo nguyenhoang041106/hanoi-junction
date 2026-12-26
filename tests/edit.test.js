@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tranThaiTong } from '../src/data/tran-thai-tong.js';
-import { draftOf, problems, buildDesign, cycleOf, activeSteps, toggleArrow, addLane, removeLane, setRightFree, moveStep } from '../src/design/edit.js';
+import { draftOf, problems, buildDesign, cycleOf, activeSteps, toggleArrow, addLane, removeLane, setRightFree, moveStep, changes } from '../src/design/edit.js';
 import { buildJunction } from '../src/sim/junction.js';
 
 const start = () => draftOf(tranThaiTong);
@@ -150,4 +150,21 @@ test('every lane needs a lane to go on into', () => {
   const right = start();
   right.arms.A.lanes = [['left', 'through', 'right'], ['right'], ['right']];
   assert.match(problems(tranThaiTong, right).join(), /lane 1.*right.*only 2 lanes leave.*Thành Thái/);
+});
+
+test('changes are told in words', () => {
+  const d = start();
+  assert.deepEqual(changes(tranThaiTong, d), []);
+  d.steps[0].green = 30;
+  toggleArrow(d, 'C', 0, 'left');
+  addLane(d, 'D', 'out');
+  const text = changes(tranThaiTong, d).join('\n');
+  assert.match(text, /Step 1: green 30 s instead of 45 s/);
+  assert.match(text, /Thành Thái: no left turn/);
+  assert.match(text, /Duy Tân: 3 lanes out instead of 2/);
+  setRightFree(d, false);
+  moveStep(d, 0, 1);
+  const more = changes(tranThaiTong, d).join('\n');
+  assert.match(more, /right turns follow the lights/i);
+  assert.match(more, /3 steps in another order or grouping, cycle 127 s/);
 });

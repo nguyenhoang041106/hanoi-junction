@@ -14,6 +14,7 @@ Nguyen Van Bich, Nguyen Ngoc Son, Pham Quang Thai, Nguyen Van Minh, Vu Minh Tam 
 | 3 s yellow and 1 s all red between greens | Assumed, to fill the rest of the cycle |
 | Which lane serves which turn, outgoing lanes, medians, corner radius, right-angled arms | Assumed |
 | Arrivals at random moments | Assumed |
+| Drivers whose turn is banned drive on, turn back 250 m past the stop line in 10 s, and come in again | Assumed. How many real drivers would do that, or take another street, is not known here. |
 
 ## Vehicles and drivers
 
@@ -21,11 +22,11 @@ Nguyen Van Bich, Nguyen Ngoc Son, Pham Quang Thai, Nguyen Van Minh, Vu Minh Tam 
 | --- | --- | --- | --- |
 | Motorbike size | 1.9 x 0.8 m | 1.9 x 0.8 m | Nguyen and Hanaoka 2013 |
 | Motorbike speed on a free road | 30 km/h, spread 4 | 30 km/h average (Ho Chi Minh City); 21 km/h average while driving and 36 km/h at the 95th percentile (Hanoi) | Nguyen and Hanaoka 2013; Nguyen Thi Yen Lien and others 2022 |
-| Motorbike acceleration | 1.6 m/s² at most | 1.06 m/s² at the 95th percentile, 2.41 at most | Nguyen Thi Yen Lien and others 2022 |
-| Time gap of riders | 0.6 s | 0.5 s reaction time | Nguyen and Hanaoka 2013 |
+| Motorbike acceleration | 1.8 m/s² at most | 1.06 m/s² at the 95th percentile, 2.41 at most | Nguyen Thi Yen Lien and others 2022 |
+| Time gap of riders | 0.45 s | 0.5 s reaction time | Nguyen and Hanaoka 2013 |
 | Steering angle on the move | 0.25 rad motorbikes, 0.15 rad cars | the same | Shiomi and others 2013 (Hanoi) |
 | Steering angle of motorbikes below 2 m/s | 0.5 rad | | Assumed |
-| Side room when passing | 0.15 m plus 0.05 s x speed | 1.8 m between riders side by side at 30 km/h | Assumed, and tighter than the published value |
+| Side room of a motorbike when passing | 0.12 m plus 0.035 s x speed | 1.8 m between riders side by side at 30 km/h | Adjusted so that the flow over the stop line comes near the measured one below; much tighter than the published value |
 | Cars, buses and trucks: size, speed, acceleration, gaps | see `src/sim/vehicles.js` | | Assumed |
 | How often riders choose a new place, how far they look ahead | see `src/sim/filtering.js` | | Assumed |
 
@@ -42,4 +43,11 @@ Nguyen Van Bich, Nguyen Ngoc Son, Pham Quang Thai, Nguyen Van Minh, Vu Minh Tam 
 
 Red-light running: a survey at 31 Hanoi junctions in 2021 reported a rate of 16.4% (Nguyen-Phuoc and others 2024, Accident Analysis and Prevention 208, 107762). The model has none.
 
-No published figure was found for how many motorbikes a Hanoi lane lets through in an hour of green. In the model, with one type on the road and no conflicts, the straight-on traffic of one road reaches about 10,400 motorbikes an hour over the 4.7 m its riders use, or about 1,440 cars an hour for each lane.
+## Flow over the stop line
+
+Nguyen Huynh Duc and Boltze (2016), "Saturation Flow Rate Analysis at Signalized Intersections for Mixed Traffic Conditions in Motorcycle Dependent Cities", Transportation Research Procedia 15. https://www.sciencedirect.com/science/article/pii/S2352146516305907
+
+They counted at 11 junctions in Ho Chi Minh City and give the flow of an approach of width W metres, for greens longer than 16 s, as 42W³ - 642W² + 4976W motorbike units an hour. A car counts as 5.35 units and a bus as 13.81. The exponents were unreadable in the text used here; they were read so that the formula gives the paper's own example of about 11,300 units for 3.5 m.
+
+- The time gaps and side room in the table above were adjusted until the model came near this rate. It now lets through 83 to 95% of it (`tests/flow.test.js`). So this is a fit to Ho Chi Minh City, not independent evidence.
+- By the same formula the counted traffic at Trần Thái Tông - Duy Tân does not fit into the published green times. Straight on from the south, 40 s of green in 142 s over 7 m carry about 5,000 units an hour, and about 7,960 were counted. Either the riders use more of the road than their lanes, or the flow there is higher than in the formula. The model does not settle which.

@@ -157,3 +157,106 @@ test('the page says when more traffic arrives than the junction can serve', asyn
   page.run(15);
   assert.equal(page.$('overloaded').hidden, false);
 });
+
+const greens = (page) => [...page.window.document.querySelectorAll('#steps input[type=number]')];
+const type = (page, input, value) => { input.value = value; input.dispatchEvent(new page.window.Event('change', { bubbles: true })); };
+const press = (page, key) => {
+  const button = page.window.document.querySelector(`[data-key="${key}"]`);
+  assert.ok(button, `no control ${key}`);
+  button.dispatchEvent(new page.window.MouseEvent('click', { bubbles: true }));
+};
+
+test('the editor opens and closes, and shows the real junction first', async () => {
+  const page = await openPage();
+  assert.equal(page.$('editor').hidden, true);
+  click(page, 'change');
+  assert.equal(page.$('editor').hidden, false);
+  assert.deepEqual(greens(page).map((i) => i.value), ['45', '45', '40']);
+  assert.match(page.$('cycle').textContent, /142 s/);
+  assert.equal(page.$('run-design').disabled, true);           // nothing changed yet
+  click(page, 'close-editor');
+  assert.equal(page.$('editor').hidden, true);
+  assert.deepEqual(page.errors, []);
+});
+
+test('a changed green time runs after pressing the button and restarts the averages', async () => {
+  const { Simulation } = await import('../src/sim/simulation.js');
+  const { tranThaiTong } = await import('../src/data/tran-thai-tong.js');
+  const page = await openPage();
+  page.run(3);
+  click(page, 'change');
+  type(page, greens(page)[0], '20');
+  assert.match(page.$('cycle').textContent, /117 s/);
+  assert.equal(page.$('run-design').disabled, false);
+  assert.notEqual(page.clock(), '1:30');                         // still the old run
+  click(page, 'run-design');
+  assert.equal(page.clock(), '1:30');
+  assert.equal(page.$('counted').textContent, '0');
+  assert.match(page.$('running').textContent, /Step 1: green 20 s instead of 45 s/);
+  // The same design, run without the page, has the same vehicles on the road.
+  const signal = structuredClone(tranThaiTong.signal);
+  signal.phases[0].green = 20;
+  const sim = new Simulation({ ...tranThaiTong, signal }, { seed: 1, scale: Number(page.$('traffic').value) / 100 });
+  while (sim.time < 90 - 1e-6) sim.step();
+  assert.equal(page.$('count-motorbike').textContent, String(sim.vehicles.filter((v) => v.type === 'motorbike').length));
+  click(page, 'real-design');
+  assert.deepEqual(greens(page).map((i) => i.value), ['45', '45', '40']);
+  assert.match(page.$('running').textContent, /real junction/i);
+  assert.deepEqual(page.errors, []);
+});
+
+test('a plan that cannot run says why and keeps the button off', async () => {
+  const page = await openPage();
+  click(page, 'change');
+  press(page, 'go-1-A.through');
+  assert.equal(page.$('run-design').disabled, true);
+  assert.match(page.$('problems').textContent, /Step 2.*cross/);
+  press(page, 'go-1-A.through');
+  assert.equal(page.$('problems').textContent, '');
+});
+
+test('lanes and turns can be changed and the picture changes with them', async () => {
+  const page = await openPage();
+  click(page, 'play');
+  click(page, 'change');
+  page.run(0.1);
+  const picture = () => page.window.surfaceOf(page.$('view')).toBuffer('image/png').toString('base64');
+  const before = picture();
+  press(page, 'lane-A-0-left');
+  press(page, 'lane-A-0-through');
+  press(page, 'out-B-more');
+  press(page, 'lane-A-more');
+  assert.equal(page.$('problems').textContent, '');
+  click(page, 'run-design');
+  page.run(0.1);
+  assert.notEqual(picture(), before);
+  assert.match(page.$('running').textContent, /Trần Thái Tông \(south\): no left turn/);
+  click(page, 'play');
+  page.run(10);
+  assert.deepEqual(page.errors, []);
+});
+
+test('steps can be added, moved and taken away, and right turns put under the lights', async () => {
+  const page = await openPage();
+  click(page, 'change');
+  press(page, 'step-2-up');
+  assert.deepEqual(greens(page).map((i) => i.value), ['45', '40', '45']);
+  click(page, 'add-step');
+  assert.equal(greens(page).length, 4);
+  press(page, 'step-3-remove');
+  assert.equal(greens(page).length, 3);
+  page.$('right-free').checked = false;
+  page.$('right-free').dispatchEvent(new page.window.Event('change', { bubbles: true }));
+  assert.ok(page.window.document.querySelector('[data-key="go-1-A.right"]').getAttribute('aria-pressed') === 'true');
+  click(page, 'run-design');
+  page.run(5);
+  assert.deepEqual(page.errors, []);
+});
+
+test('the keyboard stays on the control that was used', async () => {
+  const page = await openPage();
+  click(page, 'change');
+  page.window.document.querySelector('[data-key="go-0-A.left"]').focus();
+  press(page, 'go-0-A.left');
+  assert.equal(page.window.document.activeElement.dataset.key, 'go-0-A.left');
+});
