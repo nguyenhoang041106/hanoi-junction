@@ -84,7 +84,7 @@ test('a lone vehicle with a green light loses no time', () => {
   for (const type of ['motorbike', 'car', 'bus']) {
     for (const key of ['A.through', 'A.left', 'A.right']) {
       const design = withDemand(tranThaiTong, { [key]: { [type]: 20 } }, alwaysGreen([key]));
-      const sim = runFor(new Simulation(design, { seed: 2 }), 1500);
+      const sim = runFor(new Simulation(design, { seed: 2 }), 3000);
       const alone = sim.finished.filter((f) => sim.finished.every((o) => o === f || Math.abs(o.arrival - f.arrival) > 20));
       assert.ok(alone.length >= 3);
       for (const f of alone) assert.ok(Math.abs(f.delay) < 0.7, `${type} ${key} delay ${f.delay}`);

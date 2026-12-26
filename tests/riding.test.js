@@ -15,10 +15,15 @@ function crossings(sim, seconds) {
 
 test('motorbikes ride past standing cars and leave before them', () => {
   const design = withDemand(tranThaiTong, { 'A.through': { car: 500, motorbike: 500 } }, longRed);
-  const all = crossings(new Simulation(design, { seed: 3 }), 1200);
-  const cars = all.filter((v) => v.type === 'car'), bikes = all.filter((v) => v.type === 'motorbike');
-  assert.ok(bikes.length > 100 && cars.length > 100);
-  const early = bikes.filter((b) => cars.some((c) => c.arrival < b.arrival - 3 && c.at > b.at)).length / bikes.length;
+  let passed = 0, count = 0;
+  for (const seed of [1, 2, 3, 4]) {
+    const all = crossings(new Simulation(design, { seed }), 1200);
+    const cars = all.filter((v) => v.type === 'car'), bikes = all.filter((v) => v.type === 'motorbike');
+    assert.ok(bikes.length > 100 && cars.length > 100);
+    passed += bikes.filter((b) => cars.some((c) => c.arrival < b.arrival - 3 && c.at > b.at)).length;
+    count += bikes.length;
+  }
+  const early = passed / count;
   assert.ok(early > 0.4, `only ${(early * 100).toFixed(0)}% of motorbikes passed a car`);
 });
 

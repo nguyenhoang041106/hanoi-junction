@@ -2,9 +2,13 @@
 
 "Assumed" means chosen for this project because it looked reasonable, not measured.
 
-## The junction
+## The junctions
 
 Nguyen Van Bich, Nguyen Ngoc Son, Pham Quang Thai, Nguyen Van Minh, Vu Minh Tam (2025), "Research on Traffic Organisation to Prohibit Left Turn at Signalised Intersections in Hanoi", Journal of Science and Technology in Civil Engineering 19(2), 1-17. https://doi.org/10.31814/stce.huce2025-19(2)-01
+
+All three ready-made junctions come from this one study. The authors counted by hand and simulated in VISSIM; the paper reports no comparison of its simulation with measured waits.
+
+### Trần Thái Tông – Duy Tân (Tables 1 to 4)
 
 | Value | Status |
 | --- | --- |
@@ -15,6 +19,42 @@ Nguyen Van Bich, Nguyen Ngoc Son, Pham Quang Thai, Nguyen Van Minh, Vu Minh Tam 
 | Which lane serves which turn, outgoing lanes, medians, corner radius, right-angled arms | Assumed |
 | Arrivals at random moments | Assumed |
 | Drivers whose turn is banned drive on, turn back 250 m past the stop line in 10 s, and come in again | Assumed. How many real drivers would do that, or take another street, is not known here. |
+
+### Quang Trung – Lê Trọng Tấn – Văn Khê (Tables 6 and 7)
+
+| Value | Status |
+| --- | --- |
+| Vehicles an hour for each turn and type (13,272 in all, outside the rush hour) | Published. Coaches are counted here as buses. |
+| Greens of 45, 45 and 40 s, right turns without a signal | Published |
+| Lanes of 3.5 m | Simplified; published widths are 3.25 to 3.75 m |
+| 3 lanes in and 4 out on the side roads | The study contradicts itself: it says 2 lanes, and gives widths for 3 and 4. The widths are used. |
+| Left turn from Văn Khê together with the straight traffic of the side roads | Changed. The study gives it green beside straight traffic from Quang Trung that would cross it. |
+| Cycle of 142 s | The study has 143 s. The model uses 3 s yellow and 1 s all red after each green. |
+| Which lane serves which turn, medians, corner radius, right-angled arms | Assumed |
+
+### Võ Chí Công – Xuân La (Tables 14 and 15)
+
+| Value | Status |
+| --- | --- |
+| Vehicles an hour for each turn and type (22,758 in all, outside the rush hour) | Published. Coaches are counted here as buses. |
+| 1,088 vehicles an hour that turn back at the junction | Published, left out: the model has no U-turns at the junction |
+| 5 lanes in and out on Võ Chí Công, 2 on Xuân La | Published |
+| Lanes of 3.6 m | Simplified; published widths are 3.1 to 4.1 m |
+| Greens of 34, 85 and 35 s | Published for traffic from Láng. The published greens add up to more than the published cycle of 162 s, so the two directions of Võ Chí Công are assumed to run together. For traffic from the Nhật Tân bridge the study has 78 and 28 s. |
+| Cycle of 166 s | The study has 162 s; same yellow and all red as above |
+| Which lane serves which turn, medians, corner radius, right-angled arms | Assumed |
+
+### What the study found when it banned left turns
+
+Total travel time in its simulation, in seconds. Each case bans two left turns and lets drivers turn back further along.
+
+| Junction | Left turns banned | Before | After |
+| --- | --- | --- | --- |
+| Trần Thái Tông – Duy Tân | from the side roads | 5,510,258 | 5,720,553, 5,292,998 or 5,387,760 for turning back at 100, 200 or 300 m |
+| Quang Trung – Lê Trọng Tấn – Văn Khê | from Quang Trung (south) and Lê Trọng Tấn, outside the rush hour | 2,607,819 | 3.0 to 3.46 million |
+| Võ Chí Công – Xuân La | from Võ Chí Công (which roads is inferred here from its figures) | 7,493,429 | 5,602,996 at best, for turning back at 440 m |
+
+The README compares the direction of these results with the model. The amounts cannot be compared: the traffic, the place where drivers turn back and the measure all differ.
 
 ## Vehicles and drivers
 

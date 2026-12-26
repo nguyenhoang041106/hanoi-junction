@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hanoi junction: guide</title>
+<style>
+body { margin: 0; background: #f7f3e9; color: #23282c; font: 16px/1.55 Bahnschrift, "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { display: inline-block; margin: 0 0 12px; padding: 9px 16px 8px; font-size: 26px; font-weight: 600; color: #fff; background: #1b4b96; outline: 2px solid #fff; outline-offset: -5px; }
+h2 { margin: 36px 0 8px; padding-top: 16px; font-size: 20px; border-top: 1px solid #d8d0bd; }
+figure { margin: 18px 0; }
+img { display: block; width: 100%; height: auto; border-radius: 4px; }
+figcaption, .small { color: #636a69; font-size: 14px; }
+figcaption { margin-top: 6px; }
+li { margin: 5px 0; }
+table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+th, td { padding: 7px 10px 7px 0; text-align: left; border-bottom: 1px solid #d8d0bd; vertical-align: top; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wide { overflow-x: auto; }
+code { font-family: Consolas, Menlo, monospace; font-size: 14px; }
+a { color: #1b4b96; }
+</style>
+</head>
+<body>
+<main>
+<h1>Hanoi junction</h1>
+<p>A simulation of motorbike-heavy traffic at three signalised junctions in Hanoi. You change the lights, the lanes or the allowed turns, and it calculates how long people wait. This guide covers how to use it, what the figures mean, and what they do not.</p>
+
+<h2>Open it</h2>
+<p>Double-click <code>hanoi-junction.html</code>. It opens in your browser, needs no internet and installs nothing. Everything stays inside that one file.</p>
+<figure><img src="junction.png" alt="The junction from above, with motorbikes gathered at the front of the red lights"><figcaption>Trần Thái Tông – Duy Tân. Riders filter between the cars and gather at the front of a red light.</figcaption></figure>
+
+<h2>Five minutes to try it</h2>
+<ol>
+<li><strong>Watch.</strong> Press 4× to speed it up. Drag to move the map, scroll to zoom. With the keyboard: Tab to the map, then the arrow keys, + and −.</li>
+<li><strong>Read the waits.</strong> The panel on the right shows the average wait for each road, and how many are queueing now.</li>
+<li><strong>Change something.</strong> Press <em>Change the junction</em>, then <em>No left from Trần Thái Tông</em>. The map restarts with the new design.</li>
+<li><strong>Compare.</strong> Press <em>Compare two designs</em>. A is the real junction, B is your change, and both get exactly the same vehicles.</li>
+<li><strong>Measure.</strong> Press <em>Measure</em>. After several pairs of runs the page says which design makes people wait less, or that the difference may be chance.</li>
+</ol>
+<figure><img src="two-designs.png" alt="Two junctions next to each other"><figcaption>The same traffic at the same moment. Left the real junction, right without left turns from Trần Thái Tông.</figcaption></figure>
+
+<h2>Make your own design</h2>
+<ul>
+<li><strong>Lights.</strong> Each step gives green to the arrows you switch on. Set its length, move it earlier or later, add or remove steps.</li>
+<li><strong>Lanes.</strong> One to five lanes each way. Lanes are shown as a driver sees them, with the middle of the road on the left.</li>
+<li><strong>Turns.</strong> Switch an arrow off in every lane and that turn is banned. Its drivers go on, turn back 250 m further along and try again from another side. The detour counts as waiting.</li>
+<li>Nothing changes on the map until you press <em>Run this design</em>. A plan that cannot work is refused with the reason, for example two crossing roads with green at once.</li>
+<li><em>Back to the real junction</em> undoes everything.</li>
+</ul>
+
+<h2>What the figures mean</h2>
+<ul>
+<li><strong>Wait</strong> is the time a vehicle needed, minus the time it would need on an empty road with green lights. It includes slowing down, queueing beyond the edge of the map, and detours.</li>
+<li><strong>± is the 95% range.</strong> The junction with −10 ± 4 s most likely saves between 6 and 14 s. If the range includes zero, the page says there is no clear winner.</li>
+<li><strong>Short or thorough.</strong> Short follows 5 minutes of arrivals in 5 pairs of runs, thorough 10 minutes in 10 pairs. Use thorough when short finds no clear winner.</li>
+<li><strong>Traffic number.</strong> The same number always gives the same vehicles, so any run can be repeated.</li>
+</ul>
+
+<h2>Results to check against</h2>
+<p>Thorough measurements at the amount of traffic each junction starts with, all with traffic number 1. The page gives the same figures.</p>
+<div class="wide"><table>
+<thead><tr><th>Junction and change</th><th class="n">Before</th><th class="n">After</th><th class="n">Difference</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>Trần Thái Tông: No left from Trần Thái Tông</td><td class="n">51.1 s</td><td class="n">23.0 s</td><td class="n">−28.0 ± 7.2 s</td><td>better</td></tr>
+<tr><td>Trần Thái Tông: No left from the side roads</td><td class="n">51.1 s</td><td class="n">55.6 s</td><td class="n">+4.6 ± 5.5 s</td><td>no clear winner</td></tr>
+<tr><td>Trần Thái Tông: All green times 40% shorter</td><td class="n">51.1 s</td><td class="n">36.3 s</td><td class="n">−14.8 ± 6.0 s</td><td>better</td></tr>
+<tr><td>Quang Trung: No left from Quang Trung (south) and Lê Trọng Tấn</td><td class="n">43.2 s</td><td class="n">49.4 s</td><td class="n">+6.2 ± 1.6 s</td><td>worse</td></tr>
+<tr><td>Quang Trung: No left from Quang Trung</td><td class="n">43.2 s</td><td class="n">52.1 s</td><td class="n">+8.9 ± 1.0 s</td><td>worse</td></tr>
+<tr><td>Võ Chí Công: No left from Võ Chí Công</td><td class="n">39.7 s</td><td class="n">22.7 s</td><td class="n">−17.1 ± 3.0 s</td><td>better</td></tr>
+<tr><td>Võ Chí Công: No left from Xuân La</td><td class="n">39.7 s</td><td class="n">47.4 s</td><td class="n">+7.6 ± 3.1 s</td><td>worse</td></tr>
+</tbody>
+</table></div>
+<p class="small">Average wait for each vehicle in seconds.</p>
+<p>The study that published the counts also tried left-turn bans, in its own simulation and with more traffic than this one carries. Three of its cases ban the same turns as a row above. The direction agrees each time:</p>
+<ul>
+<li><strong>Trần Thái Tông, side roads:</strong> between 4% less and 4% more total travel time in the study, depending on where drivers turn back. No clear winner here.</li>
+<li><strong>Quang Trung (south) and Lê Trọng Tấn:</strong> more travel time outside the rush hour in the study. A longer wait here.</li>
+<li><strong>Võ Chí Công:</strong> up to 25% less travel time in the study. A shorter wait here.</li>
+</ul>
+<p>Which roads the study's ban at Võ Chí Công covers is inferred from its figures. All this compares two simulations, not a simulation with the street.</p>
+
+<h2>What it cannot tell you</h2>
+<ul>
+<li><strong>It does not predict the real junction.</strong> The turning counts, lanes and green times are published. The waits have never been compared with waits measured on the street, because no such measurement was found.</li>
+<li><strong>It cannot carry the full published traffic.</strong> At 100%, about 15,700 of the 23,440 counted vehicles an hour get through at Trần Thái Tông, 10,500 of 13,272 at Quang Trung and 17,300 of 22,758 at Võ Chí Công. The page therefore starts at 30%, 40% and 20% of the counts for its three junctions, where the waits stay steady.</li>
+<li><strong>The detour of a banned turn is a guess.</strong> In reality it may be longer, and the other streets may be full. That matters most when a ban looks like a big win.</li>
+<li><strong>Not modelled:</strong> pedestrians, riding on the pavement, running red lights, stopping beyond the line, U-turns at the junction.</li>
+<li><strong>Unusual designs can lock up.</strong> A few combinations of lanes end in a jam that does not clear, for example four lanes that all turn left. After a measurement the page says how many vehicles were left over, so this does not stay hidden.</li>
+</ul>
+
+<h2>How it works</h2>
+<ul>
+<li>Time moves in steps of 0.1 s. In each step every vehicle looks at those around it and chooses how hard to accelerate or brake.</li>
+<li>Motorbikes do not keep to lanes. About twice a second a rider compares a few positions across the road and takes the one that promises the most speed. Filtering and gathering at the front follow from that one rule.</li>
+<li>A vehicle may only move to a place that nobody covers, so no two ever overlap.</li>
+<li>Drivers arrive at random moments that match the published count for each turn and each kind of vehicle.</li>
+</ul>
+<figure><img src="night.png" alt="The junction at night with headlights and street lamps"><figcaption>The night view changes only the picture, not the traffic.</figcaption></figure>
+
+<h2>For the code</h2>
+<p>The project is plain JavaScript without a framework. <code>git clone hanoi-junction-history.bundle hanoi-junction</code> gives you the full history. In that folder, <code>npm install</code> and <code>npm test</code> run the checks, and <code>node tools/build.mjs</code> builds the page. <code>README.md</code> lists what is tested, and <code>docs/SOURCES.md</code> where each number comes from.</p>
+<p class="small">Traffic counts: Nguyen Van Bich and others (2025), Research on Traffic Organisation to Prohibit Left Turn at Signalised Intersections in Hanoi, Journal of Science and Technology in Civil Engineering 19(2).</p>
+</main>
+</body>
+</html>
